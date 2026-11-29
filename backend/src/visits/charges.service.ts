@@ -55,6 +55,8 @@ export interface ChargePrep {
   licenseNumber: string | null;
   /** Presupuestos: se cobra lo cotizado aunque luego se haya desactivado */
   allowInactive?: boolean;
+  /** Insumo → lote del que sale primero (la vacuna que se eligió al aplicarla) */
+  preferBatches?: Map<number, number>;
 }
 
 export interface ClientAccount {
@@ -290,6 +292,7 @@ export class ChargesService {
             ...movement,
             productId: supply.product.id,
             quantity: supply.quantity.times(item.quantity),
+            preferBatchId: prep.preferBatches?.get(supply.product.id) ?? null,
             type: 'TREATMENT',
             reason: `Insumo de ${line.service.name}`,
           });

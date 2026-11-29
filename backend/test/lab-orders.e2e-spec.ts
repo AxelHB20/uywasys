@@ -19,6 +19,7 @@ describe('Exámenes de laboratorio (e2e)', () => {
   let clientId: number;
   let visitId: number;
   let hemograma: number;
+  let urianalisis: number;
   let bioquimico: number;
   let consulta: number;
   const cookies: Record<string, string> = {};
@@ -69,6 +70,7 @@ describe('Exámenes de laboratorio (e2e)', () => {
         .then((s) => s.id);
     hemograma = await service('Hemograma', 'LAB', 45);
     bioquimico = await service('Perfil bioquímico', 'LAB', 80);
+    urianalisis = await service('Urianálisis', 'LAB', 35);
     consulta = await service('Consulta', 'CONSULTATION', 50);
     const client = await prisma.client.create({
       data: {
@@ -273,7 +275,7 @@ describe('Exámenes de laboratorio (e2e)', () => {
         .post(`/api/visits/${visitId}/lab-orders`)
         .set(as('VET'))
         .send({
-          careServiceIds: [hemograma],
+          careServiceIds: [i ? bioquimico : hemograma],
           destination: i ? 'EXTERNAL' : 'IN_HOUSE',
           externalLab: i ? 'Lab. Central' : null,
           charge: false,
@@ -360,13 +362,27 @@ describe('Exámenes de laboratorio (e2e)', () => {
       .expect(400);
   });
 
+  it('el mismo examen no se pide dos veces mientras espera resultado', async () => {
+    // El de la prueba anterior (Hemograma) sigue esperando resultado
+    const dup = await http()
+      .post(`/api/visits/${visitId}/lab-orders`)
+      .set(as('VET'))
+      .send({
+        careServiceIds: [hemograma],
+        destination: 'IN_HOUSE',
+        charge: true,
+      })
+      .expect(409);
+    expect(dup.body.message).toContain('Hemograma ya está pedido');
+  });
+
   it('cancelar un examen ya pagado: se cancela y el cobro se queda', async () => {
     const order = (
       await http()
         .post(`/api/visits/${visitId}/lab-orders`)
         .set(as('VET'))
         .send({
-          careServiceIds: [hemograma],
+          careServiceIds: [urianalisis],
           destination: 'EXTERNAL',
           externalLab: 'Lab. Central',
           charge: true,

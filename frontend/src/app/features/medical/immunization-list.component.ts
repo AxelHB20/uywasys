@@ -137,6 +137,14 @@ const DUE_TONE: Record<'overdue' | 'soon' | 'ok', BadgeTone> = {
     >
       @if (voiding(); as v) {
         <p class="mb-4 text-slate-700">{{ v.name }} · {{ calendar(v.appliedAt) }}</p>
+        @if (v.chargeId) {
+          <p
+            class="mb-4 rounded-xl bg-slate-50 px-3.5 py-2.5 text-sm text-slate-700 ring-1 ring-slate-200"
+          >
+            Si su cobro aún no se pagó, se quita de la cuenta y la dosis vuelve al stock. Si ya se
+            pagó, se queda (la devolución se hace con nota de crédito).
+          </p>
+        }
       }
       <form [id]="uid" (submit)="$event.preventDefault(); confirmVoid()" novalidate>
         <label [for]="uid + '-reason'" class="field-label"
@@ -226,7 +234,11 @@ export class ImmunizationListComponent {
       next: (updated) => {
         this.saving.set(false);
         this.voiding.set(null);
-        this.toast.success('Registro anulado.');
+        this.toast.success(
+          item.chargeId
+            ? 'Se anuló. Si su cobro no estaba pagado, se quitó de la cuenta.'
+            : 'Registro anulado.',
+        );
         this.changed.emit(updated);
       },
       error: (error: unknown) => {

@@ -9,16 +9,24 @@ import { AuditService } from '../common/audit/audit.service.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { clinicDay, fromDbDate, toDbDate } from '../common/time/clinic-day.js';
 import { Prisma } from '../generated/prisma/client.js';
-import type { ImmunizationKind, Species } from '../generated/prisma/enums.js';
+import type {
+  CareServiceCategory,
+  ImmunizationKind,
+  ProductCategory,
+  Species,
+} from '../generated/prisma/enums.js';
 import { clinicLogoUrl } from '../auth/session-user.js';
 import { PET_SELECT, toPetView } from '../pets/pet.mapper.js';
 import type { PetView } from '../pets/pet.mapper.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { clientsWithPush, reminderMarks } from '../reminders/reminder-marks.js';
 import type { ReminderMark } from '../reminders/reminder-marks.js';
+import { ChargesService } from '../visits/charges.service.js';
+import type { ChargePrep, CreatedCharges } from '../visits/charges.service.js';
 import { lockVisit } from '../visits/visit.views.js';
 import type {
   CreateImmunizationDto,
+  ImmunizationOptionsQuery,
   DueImmunizationsQuery,
   VoidImmunizationDto,
 } from './dto/immunization.dto.js';
@@ -27,6 +35,37 @@ import {
   toImmunizationView,
 } from './immunization.views.js';
 import type { ImmunizationView } from './immunization.views.js';
+
+/** Vacuna → servicio de vacunación; desparasitación → servicio de desparasitación */
+const SERVICE_CATEGORY: Record<ImmunizationKind, CareServiceCategory> = {
+  VACCINE: 'VACCINATION',
+  DEWORMING_INTERNAL: 'DEWORMING',
+  DEWORMING_EXTERNAL: 'DEWORMING',
+};
+/** El insumo del servicio que es "la vacuna" (su lote va al carné) */
+const MAIN_PRODUCT: Record<ImmunizationKind, ProductCategory[]> = {
+  VACCINE: ['VACCINE'],
+  DEWORMING_INTERNAL: ['ANTIPARASITIC', 'MEDICINE'],
+  DEWORMING_EXTERNAL: ['ANTIPARASITIC', 'MEDICINE'],
+};
+
+/** Lo que se elige al aplicar en la atención: servicio (precio) y lote de la vacuna en stock */
+export interface ImmunizationOption {
+  id: number;
+  name: string;
+  price: number;
+  /** La vacuna o el antiparasitario que gasta el servicio (null si no tiene uno cargado) */
+  product: { id: number; name: string } | null;
+  /** Lotes con stock y sin vencer, el que vence primero arriba */
+  batches: {
+    id: number;
+    lotNumber: string | null;
+    expiresAt: string | null;
+    quantity: number;
+  }[];
+  /** Ya está en la cuenta de esta atención sin vacuna en el carné (por ejemplo, de un presupuesto) */
+  inAccount: { chargeId: number; lotNumber: string | null } | null;
+}
 
 /** Un refuerzo pendiente: la última aplicación de esa vacuna o producto, con su próxima fecha. */
 export interface DueImmunization {
@@ -86,7 +125,119 @@ export class ImmunizationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly charges: ChargesService,
   ) {}
+
+  /** Servicios de vacunación o desparasitación con los lotes de su vacuna en stock. */
+  async options(
+    clinicId: number,
+    query: ImmunizationOptionsQuery,
+  ): Promise<ImmunizationOption[]> {
+    const { timezone } = await this.prisma.clinic.findUniqueOrThrow({
+      where: { id: clinicId },
+      select: { timezone: true },
+    });
+    const today = toDbDate(clinicDay(timezone));
+    const mainCategories = MAIN_PRODUCT[query.kind];
+    const services = await this.prisma.careService.findMany({
+      where: { clinicId, active: true, category: SERVICE_CATEGORY[query.kind] },
+      select: {
+        id: true,
+        name: true,
+        price: true,
+        supplies: {
+          select: {
+            product: { select: { id: true, name: true, category: true } },
+          },
+          orderBy: { productId: 'asc' },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+    const pending = query.visitId
+      ? await this.prisma.charge.findMany({
+          where: {
+            clinicId,
+            visitId: query.visitId,
+            status: { not: 'VOID' },
+            immunization: null,
+            careServiceId: { in: services.map((s) => s.id) },
+          },
+          select: { id: true, careServiceId: true },
+          orderBy: { id: 'asc' },
+        })
+      : [];
+    const result: ImmunizationOption[] = [];
+    for (const s of services) {
+      const main =
+        s.supplies.find((x) => mainCategories.includes(x.product.category))
+          ?.product ?? null;
+      const batches = main
+        ? await this.prisma.productBatch.findMany({
+            where: {
+              clinicId,
+              productId: main.id,
+              quantity: { gt: 0 },
+              OR: [{ expiresAt: null }, { expiresAt: { gte: today } }],
+            },
+            select: {
+              id: true,
+              lotNumber: true,
+              expiresAt: true,
+              quantity: true,
+            },
+            orderBy: [
+              { expiresAt: { sort: 'asc', nulls: 'last' } },
+              { id: 'asc' },
+            ],
+          })
+        : [];
+      const charge = pending.find((c) => c.careServiceId === s.id);
+      result.push({
+        id: s.id,
+        name: s.name,
+        price: Number(s.price),
+        product: main ? { id: main.id, name: main.name } : null,
+        batches: batches.map((b) => ({
+          id: b.id,
+          lotNumber: b.lotNumber,
+          expiresAt: fromDbDate(b.expiresAt),
+          quantity: Number(b.quantity),
+        })),
+        inAccount: charge
+          ? {
+              chargeId: charge.id,
+              lotNumber: main
+                ? await this.usedLot(this.prisma, clinicId, charge.id, main.id)
+                : null,
+            }
+          : null,
+      });
+    }
+    return result;
+  }
+
+  /** Número de lote que salió del stock con ese cargo para ese producto */
+  private async usedLot(
+    db: Pick<Prisma.TransactionClient, 'stockMovement'>,
+    clinicId: number,
+    chargeId: number,
+    productId: number,
+  ): Promise<string | null> {
+    const move = await db.stockMovement.findFirst({
+      where: {
+        clinicId,
+        refType: 'charge',
+        refId: chargeId,
+        productId,
+        quantity: { lt: 0 },
+        batchId: { not: null },
+      },
+      select: { batch: { select: { lotNumber: true } } },
+      orderBy: { id: 'asc' },
+    });
+    return move?.batch?.lotNumber ?? null;
+  }
 
   async forPet(clinicId: number, petId: number): Promise<ImmunizationView[]> {
     await this.findPet(clinicId, petId);
@@ -188,7 +339,64 @@ export class ImmunizationsService {
         'Solo un veterinario registra una vacuna aplicada en la clínica; tú puedes registrarla como antecedente de otra clínica',
       );
 
-    const id = await this.prisma.$transaction(async (tx) => {
+    // Cobro al aplicar: el servicio (precio y vacuna que gasta) y el lote elegido
+    let service: {
+      id: number;
+      name: string;
+      mainProductId: number | null;
+    } | null = null;
+    let prep: ChargePrep | null = null;
+    if (dto.careServiceId) {
+      if (!dto.visitId)
+        throw new BadRequestException(
+          'El cobro se registra al aplicarla en una atención',
+        );
+      const row = await this.prisma.careService.findFirst({
+        where: { id: dto.careServiceId, clinicId: actor.clinicId },
+        select: {
+          id: true,
+          name: true,
+          category: true,
+          active: true,
+          supplies: {
+            select: { product: { select: { id: true, category: true } } },
+            orderBy: { productId: 'asc' },
+          },
+        },
+      });
+      if (!row || !row.active)
+        throw new NotFoundException('El servicio no existe o está desactivado');
+      if (row.category !== SERVICE_CATEGORY[dto.kind])
+        throw new BadRequestException(
+          `«${row.name}» no es un servicio de ${dto.kind === 'VACCINE' ? 'vacunación' : 'desparasitación'}`,
+        );
+      const main =
+        row.supplies.find((x) =>
+          MAIN_PRODUCT[dto.kind].includes(x.product.category),
+        )?.product ?? null;
+      service = { id: row.id, name: row.name, mainProductId: main?.id ?? null };
+      prep = await this.charges.prepare(actor);
+      if (dto.batchId) {
+        const batch = await this.prisma.productBatch.findFirst({
+          where: { id: dto.batchId, clinicId: actor.clinicId },
+          select: { productId: true },
+        });
+        if (
+          !batch ||
+          !row.supplies.some((x) => x.product.id === batch.productId)
+        )
+          throw new BadRequestException(
+            `Ese lote no es de la vacuna que usa «${row.name}»`,
+          );
+        prep.preferBatches = new Map([[batch.productId, dto.batchId]]);
+      }
+    } else if (dto.batchId) {
+      throw new BadRequestException(
+        'Elige el servicio para usar un lote del stock',
+      );
+    }
+
+    const { id, created } = await this.prisma.$transaction(async (tx) => {
       const pet = await this.findPet(actor.clinicId, dto.petId, tx);
       let appliedAt: string;
       let external = false;
@@ -221,6 +429,48 @@ export class ImmunizationsService {
           'El próximo refuerzo debe ser posterior a la aplicación',
         );
 
+      let chargeId: number | null = null;
+      let created: CreatedCharges | null = null;
+      let batchNumber = dto.batchNumber ?? null;
+      if (service && prep) {
+        // Si ya está en la cuenta (un presupuesto aceptado) sin vacuna en el carné, se usa ese
+        // cargo: no se cobra dos veces
+        const existing = await tx.charge.findFirst({
+          where: {
+            clinicId: actor.clinicId,
+            visitId: dto.visitId,
+            careServiceId: service.id,
+            status: { not: 'VOID' },
+            immunization: null,
+          },
+          select: { id: true },
+          orderBy: { id: 'asc' },
+        });
+        if (existing) chargeId = existing.id;
+        else {
+          created = await this.charges.createInTx(
+            tx,
+            actor,
+            {
+              visitId: dto.visitId,
+              items: [{ careServiceId: service.id, quantity: 1 }],
+            },
+            prep,
+          );
+          chargeId = created.charges[0].id;
+        }
+        // En el carné va el lote que de verdad salió del stock
+        if (service.mainProductId) {
+          const lot = await this.usedLot(
+            tx,
+            actor.clinicId,
+            chargeId,
+            service.mainProductId,
+          );
+          if (lot) batchNumber = lot;
+        }
+      }
+
       const row = await tx.immunization.create({
         data: {
           clinicId: actor.clinicId,
@@ -229,7 +479,8 @@ export class ImmunizationsService {
           kind: dto.kind,
           name: dto.name,
           laboratory: dto.laboratory ?? null,
-          batchNumber: dto.batchNumber ?? null,
+          batchNumber,
+          chargeId,
           appliedAt: toDbDate(appliedAt),
           nextDueAt: dto.nextDueAt ? toDbDate(dto.nextDueAt) : null,
           external,
@@ -239,8 +490,10 @@ export class ImmunizationsService {
         },
         select: { id: true },
       });
-      return row.id;
+      return { id: row.id, created };
     });
+    if (created)
+      await this.charges.logCreated(actor, dto.visitId ?? null, created, ip);
 
     await this.audit.log({
       clinicId: actor.clinicId,
@@ -249,7 +502,12 @@ export class ImmunizationsService {
       entity: 'immunization',
       entityId: id,
       ip,
-      data: { petId: dto.petId, visitId: dto.visitId ?? null, name: dto.name },
+      data: {
+        petId: dto.petId,
+        visitId: dto.visitId ?? null,
+        name: dto.name,
+        careServiceId: service?.id ?? null,
+      },
     });
     return this.get(actor.clinicId, id);
   }
@@ -262,18 +520,37 @@ export class ImmunizationsService {
   ): Promise<ImmunizationView> {
     const current = await this.prisma.immunization.findFirst({
       where: { id, clinicId: actor.clinicId },
-      select: { voidedAt: true, petId: true },
+      select: { voidedAt: true, petId: true, chargeId: true, name: true },
     });
     if (!current) throw new NotFoundException('El registro no existe');
     if (current.voidedAt)
       throw new ConflictException('Ese registro ya está anulado');
-    await this.prisma.immunization.update({
-      where: { id },
-      data: {
-        voidedAt: new Date(),
-        voidedById: actor.id,
-        voidReason: dto.reason,
-      },
+    const chargeVoided = await this.prisma.$transaction(async (tx) => {
+      await tx.immunization.update({
+        where: { id },
+        data: {
+          voidedAt: new Date(),
+          voidedById: actor.id,
+          voidReason: dto.reason,
+        },
+      });
+      // Su cobro sin pagar se quita de la cuenta (y la vacuna vuelve al stock); ya pagado se
+      // queda: se devuelve con nota de crédito
+      if (!current.chargeId) return false;
+      const charge = await tx.charge.findUnique({
+        where: { id: current.chargeId },
+        select: { status: true, paidAmount: true },
+      });
+      if (charge?.status !== 'PENDING' || Number(charge.paidAmount) > 0)
+        return false;
+      await this.charges.voidInTx(
+        tx,
+        actor,
+        current.chargeId,
+        `Se anuló ${current.name} del carné: ${dto.reason}`.slice(0, 200),
+        true,
+      );
+      return true;
     });
     await this.audit.log({
       clinicId: actor.clinicId,
@@ -282,7 +559,7 @@ export class ImmunizationsService {
       entity: 'immunization',
       entityId: id,
       ip,
-      data: { petId: current.petId, reason: dto.reason },
+      data: { petId: current.petId, reason: dto.reason, chargeVoided },
     });
     return this.get(actor.clinicId, id);
   }

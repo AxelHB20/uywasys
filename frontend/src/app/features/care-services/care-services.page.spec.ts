@@ -77,7 +77,7 @@ describe('CareServicesPage', () => {
   it('dice dónde aparece cada grupo y avisa las categorías clave que faltan', async () => {
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('Atención, Caja y Presupuestos');
+    expect(el.textContent).toContain('Atención y Presupuestos');
     // Solo hay consulta y cirugía: faltan hospitalización, laboratorio y grooming
     expect(el.textContent).toContain('al dar de alta un internado no podrás cobrar la estadía');
     expect(el.textContent).toContain('no podrás ingresar mascotas al tablero de Grooming');

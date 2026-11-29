@@ -24,8 +24,11 @@ export interface CatalogOption {
 export function toServiceOptions(catalog: CareService[], term: string, max = 5): CatalogOption[] {
   const q = normalizeText(term);
   if (q.length < 2) return [];
-  return catalog
-    .filter((s) => s.active && normalizeText(s.name).includes(q))
+  return rankByTerm(
+    catalog.filter((s) => s.active && normalizeText(s.name).includes(q)),
+    term,
+    (s) => s.name,
+  )
     .slice(0, max)
     .map((s) => ({
       key: `s${s.id}`,
@@ -59,6 +62,25 @@ export function toProductOptions(products: ProductSummary[]): CatalogOption[] {
             factor: pr.factor,
           })),
   );
+}
+
+/**
+ * Ordena por parecido: primero lo que empieza con lo escrito ("eco" → Ecografía), luego lo que tiene
+ * una palabra que empieza así y al final lo que solo lo contiene ("reconsulta"). Estable.
+ */
+export function rankByTerm<T>(items: T[], term: string, text: (item: T) => string): T[] {
+  const q = normalizeText(term);
+  if (!q) return items;
+  const score = (item: T) => {
+    const t = normalizeText(text(item));
+    if (t.startsWith(q)) return 0;
+    if (t.split(/[^a-z0-9ñ]+/).some((w) => w.startsWith(q))) return 1;
+    return 2;
+  };
+  return items
+    .map((item, i) => ({ item, i, s: score(item) }))
+    .sort((a, b) => a.s - b.s || a.i - b.i)
+    .map((x) => x.item);
 }
 
 export function normalizeText(value: string): string {

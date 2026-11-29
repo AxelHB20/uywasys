@@ -15,7 +15,11 @@ import type { AuthUser } from '../common/auth/auth-user.js';
 import { reserveNumbers } from '../common/sequence/clinic-sequence.js';
 import { clinicDay, startOfDayIn } from '../common/time/clinic-day.js';
 import { Prisma } from '../generated/prisma/client.js';
-import type { DocumentType, PaymentMethod } from '../generated/prisma/enums.js';
+import type {
+  CareServiceCategory,
+  DocumentType,
+  PaymentMethod,
+} from '../generated/prisma/enums.js';
 import { addDays } from '../inventory/expiry.js';
 import { discountPercent, lineAmounts } from '../common/money/igv.js';
 import { discountCapMessage } from '../visits/discount-cap.js';
@@ -51,6 +55,16 @@ const D = Prisma.Decimal;
 /** SUNAT: la boleta que supera S/ 700 identifica al comprador (RCP art. 8) */
 const ANONYMOUS_LIMIT = new D(700);
 const DEFAULT_REGISTER = 'Caja principal';
+
+/** Servicios que se registran en la atención (o grooming/hospitalización), no en caja */
+const CLINICAL_SERVICE_CATEGORIES: CareServiceCategory[] = [
+  'CONSULTATION',
+  'VACCINATION',
+  'DEWORMING',
+  'SURGERY',
+  'LAB',
+  'HOSPITALIZATION',
+];
 
 type DiscountChange = {
   chargeId: number;
@@ -606,6 +620,7 @@ export class CashService {
     const existing = await this.byRequestKey(actor.clinicId, dto.requestKey);
     if (existing) return existing;
     const extra = dto.items?.length ? dto.items : null;
+    if (extra) await this.assertCounterItems(actor.clinicId, extra);
     const discounts = dto.discounts?.length ? dto.discounts : null;
     const prep = extra || discounts ? await this.charges.prepare(actor) : null;
     let receiptId: number;
@@ -693,6 +708,7 @@ export class CashService {
   }> {
     const existing = await this.byRequestKey(actor.clinicId, dto.requestKey);
     if (existing) return { receipt: existing, shortages: [] };
+    await this.assertCounterItems(actor.clinicId, dto.items);
     const prep = await this.charges.prepare(actor);
 
     let created: {
@@ -1296,6 +1312,52 @@ export class CashService {
    * El corazón del cobro, dentro de una transacción: bloquea la sesión y los cargos,
    * reparte el monto, registra pagos y numera el ticket.
    */
+  /**
+   * Lo clínico no se cobra "por fuera" en caja: consulta, vacuna, examen, cirugía… se registran en
+   * la atención (carné, orden del examen, refuerzo) y llegan solos a Por cobrar.
+   */
+  private async assertCounterItems(
+    clinicId: number,
+    items: { careServiceId?: number; productId?: number }[],
+  ): Promise<void> {
+    const serviceIds = items.flatMap((i) =>
+      i.careServiceId ? [i.careServiceId] : [],
+    );
+    const productIds = items.flatMap((i) => (i.productId ? [i.productId] : []));
+    const [services, vaccines] = await Promise.all([
+      serviceIds.length
+        ? this.prisma.careService.findFirst({
+            where: {
+              clinicId,
+              id: { in: serviceIds },
+              category: { in: CLINICAL_SERVICE_CATEGORIES },
+            },
+            select: { name: true, category: true },
+          })
+        : null,
+      productIds.length
+        ? this.prisma.product.findFirst({
+            where: { clinicId, id: { in: productIds }, category: 'VACCINE' },
+            select: { name: true },
+          })
+        : null,
+    ]);
+    if (services)
+      throw new BadRequestException(
+        `${services.name} se registra en la atención de la mascota${
+          services.category === 'LAB'
+            ? ': así queda la orden para el resultado'
+            : services.category === 'VACCINATION'
+              ? ': así queda en su carné'
+              : ''
+        }. Luego se cobra aquí`,
+      );
+    if (vaccines)
+      throw new BadRequestException(
+        `${vaccines.name} es una vacuna: se registra en la atención (carné y lote). Luego se cobra aquí`,
+      );
+  }
+
   /**
    * Descuento en caja sobre lo que ya estaba por cobrar, con el mismo tope que en la atención. Si
    * ya hubo un abono, sale de lo que falta: lo pagado y su comprobante no cambian.

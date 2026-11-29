@@ -125,7 +125,7 @@ describe('Comprobantes electrónicos (e2e)', () => {
       await http()
         .post('/api/care-services')
         .set('Cookie', cookies.admin)
-        .send({ name: 'Consulta general', category: 'CONSULTATION', price: 50 })
+        .send({ name: 'Certificado de salud', category: 'OTHER', price: 50 })
         .expect(201)
     ).body.id;
     await http()

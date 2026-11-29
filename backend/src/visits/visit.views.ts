@@ -1,6 +1,7 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import type {
   BaseUnit,
+  CareServiceCategory,
   ChargeKind,
   ChargeStatus,
   GroomingStatus,
@@ -55,7 +56,8 @@ export const CHARGE_SELECT = {
   voidReason: true,
   createdBy: { select: { id: true, fullName: true } },
   pet: { select: { id: true, name: true } },
-  careService: { select: { systemKey: true } },
+  careService: { select: { systemKey: true, category: true } },
+  immunization: { select: { id: true } },
   shortages: {
     select: {
       quantity: true,
@@ -96,6 +98,10 @@ export interface ChargeView {
   voidReason: string | null;
   /** Movilidad (recojo o entrega): su precio se cambia en caja mientras no se cobre */
   transport: boolean;
+  /** Categoría del servicio (null en productos) */
+  category: CareServiceCategory | null;
+  /** Vacuna o desparasitación del carné cobrada con este cargo */
+  immunizationId: number | null;
   /** Insumos que se usaron sin stock registrado */
   shortages: {
     product: string;
@@ -112,6 +118,8 @@ export function toChargeView(row: ChargeRow): ChargeView {
     visitId: row.visitId,
     pet: row.pet,
     transport: row.careService?.systemKey === 'TRANSPORT',
+    category: row.careService?.category ?? null,
+    immunizationId: row.immunization?.id ?? null,
     careServiceId: row.careServiceId,
     productId: row.productId,
     presentationId: row.presentationId,

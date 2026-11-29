@@ -33,6 +33,7 @@ describe('importación de productos', () => {
     );
     expect(productFieldFor('Vencimiento (AAAA-MM-DD)')).toBe('expiresAt');
     expect(productFieldFor('Stock mínimo')).toBe('minStock');
+    expect(productFieldFor('Con receta (Sí/No)')).toBe('requiresPrescription');
     expect(productFieldFor('Vencimiento')).toBe('expiresAt');
     expect(productFieldFor('Código')).toBe('code');
     expect(productFieldFor('Código de barras')).toBe('barcode');

@@ -405,16 +405,20 @@ interface LabGroup {
             <legend class="field-label">Exámenes</legend>
             <div class="mt-1.5 grid gap-2">
               @for (s of labServices(); track s.id) {
+                @let waiting = pendingIds().has(s.id);
                 <button
                   type="button"
                   role="checkbox"
                   [attr.aria-checked]="chosen().includes(s.id)"
                   [attr.data-exam]="s.id"
-                  class="flex min-h-12 items-center gap-3 rounded-xl px-3.5 py-2 text-left ring-1 transition-colors"
+                  [disabled]="waiting"
+                  class="flex min-h-12 items-center gap-3 rounded-xl px-3.5 py-2 text-left ring-1 transition-colors disabled:cursor-not-allowed"
                   [class]="
-                    chosen().includes(s.id)
-                      ? 'bg-anil-50 ring-2 ring-anil-600'
-                      : 'bg-white ring-slate-200 hover:bg-slate-50'
+                    waiting
+                      ? 'bg-slate-50 ring-slate-200'
+                      : chosen().includes(s.id)
+                        ? 'bg-anil-50 ring-2 ring-anil-600'
+                        : 'bg-white ring-slate-200 hover:bg-slate-50'
                   "
                   (click)="toggle(s.id)"
                 >
@@ -431,9 +435,14 @@ interface LabGroup {
                       <app-icon name="check" class="size-3.5" />
                     }
                   </span>
-                  <span class="min-w-0 flex-1 text-sm font-medium text-slate-900">{{
-                    s.name
-                  }}</span>
+                  <span class="min-w-0 flex-1 text-sm font-medium text-slate-900"
+                    >{{ s.name }}
+                    @if (waiting) {
+                      <span class="block text-xs font-normal text-slate-600"
+                        >Ya está pedido · espera resultado</span
+                      >
+                    }
+                  </span>
                   <span class="text-sm text-slate-700 tabular-nums">{{ money(s.price) }}</span>
                 </button>
               }
@@ -940,9 +949,22 @@ export class LabOrdersComponent {
     validators: [Validators.required, Validators.minLength(3)],
   });
 
-  /** Lo llama el padre con su botón "Pedir examen" */
-  openOrder(): void {
-    this.chosen.set([]);
+  /** Exámenes con un pedido que todavía espera resultado: pedirlos otra vez los cobraría dos veces */
+  protected readonly pendingIds = computed(
+    () =>
+      new Set(
+        this.orders()
+          .filter((o) => o.status === 'REQUESTED' || o.status === 'SAMPLE_TAKEN')
+          .flatMap((o) => o.items.map((i) => i.careServiceId)),
+      ),
+  );
+
+  /**
+   * Lo llama el padre con su botón "Pedir examen", o al buscar un examen en «Servicios y
+   * productos» (llega ya elegido)
+   */
+  openOrder(examId?: number): void {
+    this.chosen.set(examId && !this.pendingIds().has(examId) ? [examId] : []);
     this.submitted.set(false);
     this.orderForm.reset({
       destination: 'IN_HOUSE',

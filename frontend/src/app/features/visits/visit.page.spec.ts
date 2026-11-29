@@ -110,6 +110,15 @@ const haircut: CareService = {
   supplies: [],
 };
 
+const hemogram: CareService = {
+  ...castration,
+  id: 13,
+  name: 'Hemograma completo',
+  category: 'LAB',
+  price: 65,
+  supplies: [],
+};
+
 describe('VisitPage (atención)', () => {
   let http: HttpTestingController;
 
@@ -132,7 +141,7 @@ describe('VisitPage (atención)', () => {
     const fixture = TestBed.createComponent(VisitPage);
     fixture.componentRef.setInput('id', '5');
     fixture.detectChanges();
-    http.expectOne((r) => r.url === '/api/care-services').flush([castration, haircut]);
+    http.expectOne((r) => r.url === '/api/care-services').flush([castration, haircut, hemogram]);
     http.expectOne('/api/visits/5').flush(data);
     fixture.detectChanges();
     return fixture;
@@ -224,6 +233,32 @@ describe('VisitPage (atención)', () => {
     expect(el.textContent).toContain('S/ 45.00');
   });
 
+  it('un examen no se agrega suelto: lleva a «Pedir examen» con ese examen elegido', async () => {
+    const fixture = render(visit({ charges: [], total: 0 }));
+    const el: HTMLElement = fixture.nativeElement;
+    const search = el.querySelector<HTMLInputElement>('#v-search')!;
+    search.value = 'hemog';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    http
+      .expectOne((r) => r.url === '/api/inventory/products')
+      .flush({ items: [], total: 0, page: 1, pageSize: 20 });
+    fixture.detectChanges();
+    expect(el.querySelector('#v-results')).toBeNull();
+    const note = el.querySelector('[role="note"]')!;
+    expect(note.textContent).toContain('Hemograma completo se pide con «Pedir examen»');
+    [...note.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Pedir examen'))!
+      .click();
+    fixture.detectChanges();
+    await tick();
+    http.expectOne((r) => r.url === '/api/care-services').flush([hemogram]);
+    await tick();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-exam="13"]')!.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('agrega un servicio con insumo controlado: exige receta antes de enviar', async () => {
     const fixture = render(visit({ charges: [], total: 0 }));
     const el: HTMLElement = fixture.nativeElement;
@@ -247,7 +282,7 @@ describe('VisitPage (atención)', () => {
     fixture.detectChanges();
     await tick();
 
-    button(el, 'Registrar').click();
+    button(el, 'Agregar a la cuenta').click();
     fixture.detectChanges();
     expect(el.textContent).toContain('Indica el N.º de receta');
 
@@ -255,7 +290,7 @@ describe('VisitPage (atención)', () => {
     rx.value = 'R-001';
     rx.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    button(el, 'Registrar').click();
+    button(el, 'Agregar a la cuenta').click();
     const req = http.expectOne('/api/charges');
     expect(req.request.body).toEqual({
       visitId: 5,
@@ -357,7 +392,7 @@ describe('VisitPage (atención)', () => {
     expect(el.textContent).toContain('Notas del servicio');
   });
 
-  it('registra una vacuna en la atención sin perder el SOAP sin guardar', () => {
+  it('aplica una vacuna: servicio y lote del stock, en el carnet y en la cuenta, sin perder el SOAP', async () => {
     const fixture = render(visit({ charges: [], total: 0 }));
     const el: HTMLElement = fixture.nativeElement;
     const dx = el.querySelector<HTMLInputElement>('#v-dx')!;
@@ -365,20 +400,52 @@ describe('VisitPage (atención)', () => {
     dx.dispatchEvent(new Event('input'));
     button(el, 'Aplicar').click();
     fixture.detectChanges();
+    await tick();
+    http
+      .expectOne(
+        (r) =>
+          r.url === '/api/immunizations/options' &&
+          r.params.get('kind') === 'VACCINE' &&
+          r.params.get('visitId') === '5',
+      )
+      .flush([
+        {
+          id: 4,
+          name: 'Vacunación séxtuple',
+          price: 75,
+          product: { id: 30, name: 'Vacuna séxtuple' },
+          batches: [
+            { id: 9, lotNumber: 'VS-1', expiresAt: '2027-07-31', quantity: 24 },
+            { id: 10, lotNumber: 'VS-2', expiresAt: '2027-12-31', quantity: 5 },
+          ],
+          inAccount: null,
+        },
+      ]);
+    await tick();
+    fixture.detectChanges();
+    // El único servicio queda elegido, con el lote que vence primero y el nombre de la vacuna
+    expect(el.querySelector('[data-service="4"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(el.querySelector('[data-batch="9"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(el.textContent).toMatch(/Vence 07\/2027\s*·\s*quedan 24/);
     const name = el.querySelector<HTMLInputElement>('input[maxlength="100"]')!;
+    expect(name.value).toBe('Vacuna séxtuple');
+    el.querySelector<HTMLButtonElement>('[data-batch="10"]')!.click();
     name.value = 'Séxtuple';
     name.dispatchEvent(new Event('input'));
     [...el.querySelectorAll<HTMLButtonElement>('button')]
       .find((b) => b.textContent?.trim() === '1 año')!
       .click();
     fixture.detectChanges();
-    button(el, 'Registrar aplicación').click();
+    button(el, 'Aplicar y cobrar S/ 75.00').click();
     const req = http.expectOne('/api/immunizations');
     expect(req.request.body).toMatchObject({
       petId: 3,
       visitId: 5,
       kind: 'VACCINE',
       name: 'Séxtuple',
+      careServiceId: 4,
+      batchId: 10,
+      batchNumber: null,
     });
     expect(req.request.body.nextDueAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     req.flush({
@@ -397,8 +464,12 @@ describe('VisitPage (atención)', () => {
       createdAt: '2026-10-28T15:10:00Z',
       voidedAt: null,
       voidReason: null,
+      chargeId: 88,
       appliedBy: { id: 1, fullName: 'Ana', licenseNumber: 'CMVP-1' },
     });
+    // Se cobró: se recarga la cuenta sin pisar lo que se escribe
+    http.expectOne('/api/visits/5').flush(visit({ charges: [], total: 75 }));
+    http.match((r) => r.url === '/api/immunizations/options');
     fixture.detectChanges();
     expect(el.textContent).toContain('CMVP CMVP-1');
     expect(el.querySelector<HTMLInputElement>('#v-dx')!.value).toBe('Sano');

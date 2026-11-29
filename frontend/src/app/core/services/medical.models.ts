@@ -32,13 +32,30 @@ export interface Immunization {
   createdAt: string;
   voidedAt: string | null;
   voidReason: string | null;
+  /** Cargo con el que se cobró al aplicarla en la atención */
+  chargeId?: number | null;
   appliedBy: { id: number; fullName: string; licenseNumber: string | null };
+}
+
+/** «Aplicar» en la atención: servicio (precio) y lotes de su vacuna en stock */
+export interface ImmunizationOption {
+  id: number;
+  name: string;
+  price: number;
+  product: { id: number; name: string } | null;
+  batches: { id: number; lotNumber: string | null; expiresAt: string | null; quantity: number }[];
+  /** Ya está en la cuenta de la atención (presupuesto): no se cobra otra vez */
+  inAccount: { chargeId: number; lotNumber: string | null } | null;
 }
 
 export interface ImmunizationInput {
   petId: number;
   visitId?: number;
   kind: ImmunizationKind;
+  /** Servicio con el que se cobra al aplicarla en la atención */
+  careServiceId?: number;
+  /** Lote del inventario que se usó */
+  batchId?: number;
   name: string;
   laboratory?: string | null;
   batchNumber?: string | null;

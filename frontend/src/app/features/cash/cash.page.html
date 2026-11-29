@@ -1227,7 +1227,7 @@
         [placeholder]="
           up
             ? 'Agregar producto o servicio: busca por nombre'
-            : 'Busca por nombre: pipeta, collar, consulta…'
+            : 'Busca por nombre: pipeta, collar, shampoo…'
         "
         autocomplete="off"
         role="combobox"
@@ -1244,49 +1244,79 @@
         >F2</kbd
       >
     </div>
-    @if (saleOptions().length) {
-      <ul
-        [id]="pfx + '-options'"
-        role="listbox"
-        aria-label="Resultados"
+    @if (saleOptions().length || clinicalHint()) {
+      <div
         [class.bottom-full]="up"
         [class.mb-1]="up"
         [class.mt-1]="!up"
-        class="absolute z-20 max-h-72 w-full overflow-y-auto rounded-xl bg-white p-1 shadow-lg ring-1 ring-slate-200"
+        class="absolute z-20 w-full overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-slate-200"
       >
-        @for (o of saleOptions(); track o.key; let i = $index) {
-          <li role="option" [id]="pfx + '-opt-' + i" [attr.aria-selected]="i === activeOption()">
-            <button
-              type="button"
-              tabindex="-1"
-              class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-anil-50"
-              [class.bg-anil-50]="i === activeOption()"
-              (mouseenter)="activeOption.set(i)"
-              (click)="addSaleLine(o)"
-            >
-              <span
-                class="grid size-8 shrink-0 place-items-center rounded-lg"
-                [class]="
-                  o.kind === 'SERVICE' ? 'bg-anil-50 text-anil-700' : 'bg-slate-100 text-slate-600'
-                "
-                aria-hidden="true"
+        @if (saleOptions().length) {
+          <ul
+            [id]="pfx + '-options'"
+            role="listbox"
+            aria-label="Resultados"
+            class="max-h-64 overflow-y-auto p-1"
+          >
+            @for (o of saleOptions(); track o.key; let i = $index) {
+              <li
+                role="option"
+                [id]="pfx + '-opt-' + i"
+                [attr.aria-selected]="i === activeOption()"
               >
-                <app-icon
-                  [name]="o.kind === 'SERVICE' ? 'stethoscope' : 'package'"
-                  class="size-4"
-                />
-              </span>
-              <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium text-slate-900">{{ o.description }}</span>
-                @if (o.detail) {
-                  <span class="block truncate text-xs text-slate-500">{{ o.detail }}</span>
-                }
-              </span>
-              <span class="shrink-0 font-semibold tabular-nums">{{ money(o.unitPrice) }}</span>
-            </button>
-          </li>
+                <button
+                  type="button"
+                  tabindex="-1"
+                  class="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-anil-50"
+                  [class.bg-anil-50]="i === activeOption()"
+                  (mouseenter)="activeOption.set(i)"
+                  (click)="addSaleLine(o)"
+                >
+                  <span
+                    class="grid size-8 shrink-0 place-items-center rounded-lg"
+                    [class]="
+                      o.kind === 'SERVICE'
+                        ? 'bg-anil-50 text-anil-700'
+                        : 'bg-slate-100 text-slate-600'
+                    "
+                    aria-hidden="true"
+                  >
+                    <app-icon
+                      [name]="o.kind === 'SERVICE' ? 'stethoscope' : 'package'"
+                      class="size-4"
+                    />
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate font-medium text-slate-900">{{
+                      o.description
+                    }}</span>
+                    @if (o.detail) {
+                      <span class="block truncate text-xs text-slate-500">{{ o.detail }}</span>
+                    }
+                  </span>
+                  <span class="shrink-0 font-semibold tabular-nums">{{ money(o.unitPrice) }}</span>
+                </button>
+              </li>
+            }
+          </ul>
         }
-      </ul>
+        @if (clinicalHint(); as hint) {
+          <div
+            class="flex gap-2.5 border-t border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-950"
+            role="status"
+          >
+            <app-icon name="info" class="mt-0.5 size-4 shrink-0 text-amber-700" />
+            <p class="min-w-0 flex-1">
+              {{ hint }}
+              <a
+                routerLink="/atenciones"
+                class="ml-1 font-semibold whitespace-nowrap text-amber-900 underline underline-offset-2"
+                >Ir a Atenciones</a
+              >
+            </p>
+          </div>
+        }
+      </div>
     }
   </div>
 </ng-template>

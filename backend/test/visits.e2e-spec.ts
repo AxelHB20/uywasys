@@ -215,6 +215,7 @@ describe('Atenciones, cargos y cuenta del cliente (e2e)', () => {
   afterAll(async () => {
     if (prisma && clinicIds.length) {
       const where = { clinicId: { in: clinicIds } };
+      await prisma.immunization.deleteMany({ where });
       await prisma.stockShortage.deleteMany({ where });
       await prisma.charge.deleteMany({ where });
       await prisma.visitAddendum.deleteMany({ where });
@@ -750,5 +751,130 @@ describe('Atenciones, cargos y cuenta del cliente (e2e)', () => {
       .set('Cookie', other)
       .expect(200);
     expect(list.body.total).toBe(0);
+  });
+  it('«Aplicar» vacuna: carné, cobro y el lote elegido en un solo paso', async () => {
+    const owner = await http()
+      .post('/api/clients')
+      .set('Cookie', cookies.reception)
+      .send({
+        name: 'Ana Flores',
+        phone: '987654322',
+        consent: true,
+        pet: { name: 'Nina', species: 'DOG', weightKg: 8 },
+      })
+      .expect(201);
+    const petId = owner.body.pets[0].id as number;
+    const visitId = (
+      await http()
+        .post('/api/visits')
+        .set('Cookie', cookies.vet)
+        .send({ petId, reason: 'Vacuna' })
+        .expect(201)
+    ).body.id as number;
+    const apply = (body: Record<string, unknown>) =>
+      http()
+        .post('/api/immunizations')
+        .set('Cookie', cookies.vet)
+        .send({ petId, visitId, kind: 'VACCINE', name: 'Séxtuple', ...body });
+
+    const options = await http()
+      .get(`/api/immunizations/options?kind=VACCINE&visitId=${visitId}`)
+      .set('Cookie', cookies.vet)
+      .expect(200);
+    const sextuple = options.body.find(
+      (o: { id: number }) => o.id === ids.sVaccination,
+    );
+    expect(sextuple).toMatchObject({
+      price: 70,
+      product: { id: ids.vaccine, name: 'Vacuna séxtuple' },
+      inAccount: null,
+    });
+    expect(
+      sextuple.batches.some((b: { id: number }) => b.id === ids.lotLate),
+    ).toBe(true);
+
+    // Un servicio que no es de vacunación no sirve; un lote de otro producto tampoco
+    await apply({ careServiceId: ids.sCastration }).expect(400);
+    const pipetteLot = await prisma.productBatch.findFirstOrThrow({
+      where: { productId: ids.pipette },
+    });
+    await apply({
+      careServiceId: ids.sVaccination,
+      batchId: pipetteLot.id,
+    }).expect(400);
+
+    const before = await batchQty(ids.lotLate);
+    const applied = await apply({
+      careServiceId: ids.sVaccination,
+      batchId: ids.lotLate,
+      batchNumber: 'ESCRITO-A-MANO',
+    }).expect(201);
+    // En el carné queda el lote que salió del stock, no el escrito
+    expect(applied.body).toMatchObject({ batchNumber: 'V-LATE' });
+    expect(applied.body.chargeId).toBeGreaterThan(0);
+    expect(await batchQty(ids.lotLate)).toBe(before - 1);
+    const visit = await http()
+      .get(`/api/visits/${visitId}`)
+      .set('Cookie', cookies.vet)
+      .expect(200);
+    const vaccineCharge = visit.body.charges.find(
+      (c: { id: number }) => c.id === applied.body.chargeId,
+    );
+    expect(vaccineCharge).toMatchObject({
+      description: 'Vacunación séxtuple',
+      category: 'VACCINATION',
+      immunizationId: applied.body.id,
+      status: 'PENDING',
+    });
+
+    // Anular la vacuna quita su cobro sin pagar y devuelve la dosis al mismo lote
+    await http()
+      .post(`/api/immunizations/${applied.body.id}/void`)
+      .set('Cookie', cookies.vet)
+      .send({ reason: 'Se registró en otra mascota' })
+      .expect(201);
+    expect(
+      (
+        await prisma.charge.findUniqueOrThrow({
+          where: { id: applied.body.chargeId },
+        })
+      ).status,
+    ).toBe('VOID');
+    expect(await batchQty(ids.lotLate)).toBe(before);
+
+    // Ya en la cuenta (presupuesto aceptado): al aplicarla se usa ese cargo, no se cobra dos veces
+    const loaded = await charge(cookies.vet, {
+      visitId,
+      items: [{ careServiceId: ids.sVaccination, quantity: 1 }],
+    }).expect(201);
+    const loadedId = loaded.body.charges[0].id as number;
+    const again = await http()
+      .get(`/api/immunizations/options?kind=VACCINE&visitId=${visitId}`)
+      .set('Cookie', cookies.vet)
+      .expect(200);
+    expect(
+      again.body.find((o: { id: number }) => o.id === ids.sVaccination)
+        .inAccount,
+    ).toMatchObject({ chargeId: loadedId });
+    const linked = await apply({ careServiceId: ids.sVaccination }).expect(201);
+    expect(linked.body.chargeId).toBe(loadedId);
+    expect(
+      await prisma.charge.count({
+        where: { visitId, careServiceId: ids.sVaccination, status: 'PENDING' },
+      }),
+    ).toBe(1);
+
+    // Sin atención no se cobra
+    await http()
+      .post('/api/immunizations')
+      .set('Cookie', cookies.vet)
+      .send({
+        petId,
+        kind: 'VACCINE',
+        name: 'Séxtuple',
+        appliedAt: today,
+        careServiceId: ids.sVaccination,
+      })
+      .expect(400);
   });
 });

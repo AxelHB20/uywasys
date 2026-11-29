@@ -16,6 +16,7 @@ import { FRONT_DESK_ROLES } from '../common/auth/staff-roles.js';
 import {
   CreateImmunizationDto,
   DueImmunizationsQuery,
+  ImmunizationOptionsQuery,
   VoidImmunizationDto,
 } from './dto/immunization.dto.js';
 import type { ImmunizationView } from './immunization.views.js';
@@ -23,6 +24,7 @@ import { ImmunizationsService } from './immunizations.service.js';
 import type {
   DueImmunization,
   ImmunizationCard,
+  ImmunizationOption,
 } from './immunizations.service.js';
 
 /** Vacunas y desparasitaciones. Todo el personal consulta; registran veterinario, recepción y administrador. */
@@ -52,6 +54,15 @@ export class ImmunizationsController {
     @Query() query: DueImmunizationsQuery,
   ): Promise<DueImmunization[]> {
     return this.immunizations.due(user.clinicId, query);
+  }
+
+  /** Para «Aplicar» en la atención: servicios (precio) y lotes de la vacuna en stock */
+  @Get('immunizations/options')
+  options(
+    @CurrentUser() user: AuthUser,
+    @Query() query: ImmunizationOptionsQuery,
+  ): Promise<ImmunizationOption[]> {
+    return this.immunizations.options(user.clinicId, query);
   }
 
   @Roles(...FRONT_DESK_ROLES)

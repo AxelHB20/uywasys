@@ -42,7 +42,6 @@ export const PRODUCT_COLUMNS: SheetColumn<ProductField>[] = [
   { field: 'price', header: 'Precio con IGV', width: 12 },
   { field: 'igv', header: 'IGV (Gravado/Exonerado/Inafecto)', width: 16 },
   { field: 'minStock', header: 'Stock mínimo', width: 12 },
-  { field: 'requiresPrescription', header: 'Con receta (Sí/No)', width: 12 },
   { field: 'controlled', header: 'Psicotrópico DIGEMID (Sí/No)', width: 14 },
   { field: 'lotNumber', header: 'Lote', width: 14 },
   { field: 'expiresAt', header: 'Vencimiento (MM/AAAA)', width: 14 },
@@ -79,6 +78,8 @@ const LEGACY_PREFIXES: [string, ProductField][] = [
   ['psicotropico', 'controlled'],
   ['cantidad inicial', 'quantity'],
   ['vencimiento', 'expiresAt'],
+  // Ya no está en la plantilla (no hacía nada a la vista); si viene, se sigue leyendo
+  ['con receta', 'requiresPrescription'],
 ];
 
 /** De más largo a más corto: "Código de barras" no debe caer en "Código" */

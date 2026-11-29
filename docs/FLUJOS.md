@@ -173,8 +173,10 @@ Algo nuevo se agrega en el grupo de quien lo usa; no se crean grupos de una sola
 
 ### Servicios y precios (18 nov)
 
-- **La categoría decide dónde se cobra:** Grooming → solo tablero de Grooming; Laboratorio → Exámenes
-  (y Atención/Caja); Hospitalización → alta (cobro por día); el resto → Atención, Caja y Presupuestos.
+- **La categoría decide dónde se cobra:** Grooming → solo tablero de Grooming; Laboratorio → «Pedir
+  examen» (en la atención o Exámenes); Vacunación y Desparasitación → «Aplicar» en la atención;
+  Hospitalización → alta (cobro por día); el resto → Atención y Presupuestos (en Caja, solo «Otro»).
+  *(Actualizado 28 nov: antes Laboratorio también se agregaba suelto en Atención y Caja.)*
 - **Desactivar** un servicio o producto: deja de salir en cobros nuevos; lo cobrado no cambia y los
   presupuestos pendientes se cobran igual con su precio.
 - El precio se copia al cobrar; subirlo después no cambia cobros ni presupuestos ya emitidos.
@@ -194,7 +196,37 @@ Algo nuevo se agrega en el grupo de quien lo usa; no se crean grupos de una sola
 - **Cómo paga:** «Paga con dos medios (ej.: efectivo + Yape)» paga todo con dos medios; «Paga solo una
   parte (abono)» deja saldo.
 - **Celular:** el nombre del cliente completo; el resumen se abre con «Ver resumen».
+- **Qué se agrega en Caja:** solo productos de tienda y servicios de «Otro». Consulta, vacuna, examen,
+  cirugía y hospitalización se registran en la atención (o Exámenes/Hospitalización) y llegan solos a
+  Por cobrar; si se escriben en Caja, sale el aviso con **Ir a Atenciones**.
 - **Laptop:** el cobro entra completo en pantallas de 1366×768 y 1280×720 (sin bajar para llegar a «Cobrar»).
+### Atención: cada cosa en su lugar (28 nov)
+
+- **Vacuna o desparasitación = un solo «Aplicar»:** qué se aplicó → **Aquí, en esta atención** →
+  servicio que se cobra (con su precio) → **lote** de la lista del stock («Lote AR-422 · vence 09/2027 ·
+  quedan 8»; arriba el que vence primero) → refuerzo → «Aplicar y cobrar S/ 45.00». Queda en el carné
+  con el lote que de verdad salió, se programa el refuerzo, se cobra y sale ese lote del inventario.
+- **Sin stock de la vacuna:** se aplica igual, el lote se escribe a mano y queda el faltante en Inventario.
+- **«Sin cobro»** (campaña o incluida en otro servicio): solo carné. **«En otro lugar»**: antecedente
+  con fecha y clínica, sin cobro.
+- **Ya en la cuenta** (presupuesto aceptado cargado a la atención): «Aplicar» usa ese cobro, no cobra
+  otra vez.
+- **Anular la vacuna:** si su cobro no se pagó, se quita de la cuenta y la dosis vuelve al mismo lote;
+  si ya se pagó, se queda (devolución con nota de crédito).
+- **Examen = «Pedir examen»:** si en «Servicios y productos» se busca un examen, una vacuna o una
+  desparasitación, no sale para agregarlo suelto: sale el aviso con el botón **Pedir examen** (con ese
+  examen ya elegido) o **Aplicar**. Un examen que ya espera resultado sale «Ya está pedido» y no se
+  puede pedir otra vez (después del resultado sí, para controles). Si el examen ya estaba en la cuenta
+  sin pedido, el pedido usa ese cobro.
+- **«Agregar a la cuenta (N)»** (antes «Registrar N cargos»); los avisos dicen «servicios o productos
+  sin agregar».
+- **Antes de cerrar, revisa** también: «X está en el carné sin cobro» y «X está en la cuenta pero no en
+  el carné».
+- **Tablet de pie:** la tarjeta Paciente en 2 columnas.
+
+- **Usar plantilla / Recetas frecuentes (Atención):** en laptop y tablet acostada la ventana se ajusta al alto
+  (lista, aviso «Ya escribiste en…» y vista previa sin quedar apretados); en tablet parada es más ancha; en
+  PC grande y celular no cambia.
 - **Costo:** «El costo viene: Con IGV / Sin IGV» en Agregar producto, Cargar stock y Registrar compra;
   se guarda sin IGV. La unidad SUNAT solo la ve el administrador.
 

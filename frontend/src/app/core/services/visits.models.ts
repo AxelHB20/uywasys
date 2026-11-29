@@ -1,6 +1,6 @@
 import { HospitalizationStatus } from './hospitalization.models';
 import { GroomingStatus, PetSize } from './grooming.models';
-import { BaseUnit } from './inventory.models';
+import { BaseUnit, CareServiceCategory } from './inventory.models';
 import { Species } from './clients.models';
 import { Immunization, PrescriptionSummary } from './medical.models';
 
@@ -47,6 +47,10 @@ export interface Charge {
   shortages: { product: string; baseUnit: BaseUnit; quantity: number; resolved: boolean }[];
   /** Movilidad: su precio se cambia en caja mientras no se cobre */
   transport?: boolean;
+  /** Categoría del servicio (null en productos) */
+  category?: CareServiceCategory | null;
+  /** Vacuna o desparasitación del carné cobrada con este cargo */
+  immunizationId?: number | null;
 }
 
 export interface VisitSummary {

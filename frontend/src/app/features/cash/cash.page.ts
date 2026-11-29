@@ -29,7 +29,11 @@ import {
 import { CareServicesService } from '../../core/services/care-services.service';
 import { ClientSummary } from '../../core/services/clients.models';
 import { ClientsService } from '../../core/services/clients.service';
-import { CareService } from '../../core/services/inventory.models';
+import {
+  CareService,
+  CareServiceCategory,
+  ProductSummary,
+} from '../../core/services/inventory.models';
 import { InventoryService } from '../../core/services/inventory.service';
 import { Charge, ChargeItemInput, ClientAccount } from '../../core/services/visits.models';
 import { VisitsService } from '../../core/services/visits.service';
@@ -38,6 +42,7 @@ import {
   toProductOptions,
   toServiceOptions,
 } from '../../shared/catalog/catalog-options';
+import { normalizeText, rankByTerm } from '../../shared/catalog/catalog-options';
 import { BadgeComponent } from '../../shared/ui/badge/badge.component';
 import { DocumentChoiceComponent } from '../../shared/ui/document-choice/document-choice.component';
 import {
@@ -71,6 +76,16 @@ type Modal = 'collect' | 'counter' | 'expense' | 'close' | 'void-expense' | null
 
 /** Desde este monto el comprobante exige identificar al cliente (igual que el backend) */
 const ANONYMOUS_LIMIT = 700;
+
+/** Servicios que se registran en la atención (no se agregan desde caja) */
+const CLINICAL_SERVICE_CATEGORIES: CareServiceCategory[] = [
+  'CONSULTATION',
+  'VACCINATION',
+  'DEWORMING',
+  'SURGERY',
+  'LAB',
+  'HOSPITALIZATION',
+];
 
 type SaleLine = FormGroup<{
   option: FormControl<CatalogOption>;
@@ -500,29 +515,67 @@ export class CashPage {
   );
   protected readonly itemSearch = new FormControl('', { nonNullable: true });
   private readonly itemTerm = toSignal(this.itemSearch.valueChanges, { initialValue: '' });
+  /** En caja solo lo de mostrador: lo clínico se registra en la atención y llega a Por cobrar */
   protected readonly serviceOptions = computed(() =>
     toServiceOptions(
-      this.catalog().filter((s) => s.category !== 'GROOMING'),
+      this.catalog().filter(
+        (s) => s.category !== 'GROOMING' && !CLINICAL_SERVICE_CATEGORIES.includes(s.category),
+      ),
       this.itemTerm(),
       4,
     ),
   );
-  protected readonly productOptions = toSignal(
+  private readonly productResults = toSignal(
     this.itemSearch.valueChanges.pipe(
       map((q) => q.trim()),
       debounceTime(250),
       distinctUntilChanged(),
       switchMap((q) =>
         q.length < 2
-          ? of<CatalogOption[]>([])
+          ? of<ProductSummary[]>([])
           : this.inventory.list({ q, chargeable: true }).pipe(
-              map((page) => toProductOptions(page.items).slice(0, 6)),
-              catchError(() => of<CatalogOption[]>([])),
+              map((page) => page.items),
+              catchError(() => of<ProductSummary[]>([])),
             ),
       ),
     ),
-    { initialValue: [] as CatalogOption[] },
+    { initialValue: [] as ProductSummary[] },
   );
+  protected readonly productOptions = computed(() =>
+    rankByTerm(
+      toProductOptions(this.productResults().filter((p) => p.category !== 'VACCINE')),
+      this.itemTerm(),
+      (o) => o.description,
+    ).slice(0, 6),
+  );
+  /** Si escribe algo clínico (vacuna, examen…), se explica dónde va en vez de no mostrar nada */
+  protected readonly clinicalHint = computed(() => {
+    const term = this.itemTerm();
+    if (normalizeText(term).length < 2) return null;
+    const q = normalizeText(term);
+    const service = rankByTerm(
+      this.catalog().filter(
+        (s) =>
+          s.active &&
+          CLINICAL_SERVICE_CATEGORIES.includes(s.category) &&
+          normalizeText(s.name).includes(q),
+      ),
+      term,
+      (s) => s.name,
+    )[0];
+    if (service)
+      return `${service.name} se registra en la atención de la mascota${
+        service.category === 'LAB'
+          ? ': así queda la orden para el resultado'
+          : service.category === 'VACCINATION'
+            ? ': así queda en su carné y se programa el refuerzo'
+            : ''
+      }. Luego aparece aquí para cobrarlo.`;
+    const vaccine = this.productResults().find((p) => p.category === 'VACCINE');
+    if (vaccine)
+      return `${vaccine.name} es una vacuna: se registra en la atención (carné y lote). Luego aparece aquí para cobrarla.`;
+    return null;
+  });
   /** Resultados del buscador de la venta (servicios y productos) y el resaltado con ↑/↓ */
   protected readonly saleOptions = computed(() =>
     this.serviceOptions().concat(this.productOptions()),

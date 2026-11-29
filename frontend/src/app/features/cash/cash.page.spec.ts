@@ -91,6 +91,7 @@ describe('CashPage (caja)', () => {
     billing = { enabled: false, provider: 'SIMULATED', production: false, simulated: true },
     lastClosed: SessionSummary | null = null,
     pendingList: unknown[] | null = null,
+    catalog: unknown[] = [],
   ) {
     TestBed.configureTestingModule({
       imports: [CashPage],
@@ -106,7 +107,7 @@ describe('CashPage (caja)', () => {
     } as never);
     const fixture = TestBed.createComponent(CashPage);
     fixture.detectChanges();
-    http.expectOne((r) => r.url === '/api/care-services').flush([]);
+    http.expectOne((r) => r.url === '/api/care-services').flush(catalog);
     http.expectOne('/api/billing/status').flush(billing);
     http.expectOne('/api/clinic/discount-limit').flush({ maxDiscountPercent: 10 });
     http.expectOne('/api/cash/sessions/current').flush(current);
@@ -443,6 +444,67 @@ describe('CashPage (caja)', () => {
     const names = (ul: Element) => [...ul.querySelectorAll('a')].map((a) => a.textContent!.trim());
     expect(names(groups[0])).toEqual(['Recién', 'Temprano']);
     expect(names(groups[1])).toEqual(['Antiguo']);
+  });
+
+  it('caja no ofrece lo clínico: explica que va en la atención; el buscador ordena por parecido', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'], now: new Date() });
+    const svc = (id: number, name: string, category: string) => ({
+      id,
+      name,
+      category,
+      price: 30,
+      active: true,
+      supplies: [],
+    });
+    const fixture = render(session, undefined, null, null, [
+      svc(1, 'Control (reconsulta)', 'OTHER'),
+      svc(2, 'Ecografía abdominal', 'LAB'),
+      svc(3, 'Vacunación antirrábica', 'VACCINATION'),
+      svc(4, 'Certificado ecológico', 'OTHER'),
+      svc(5, 'Ecosistema de prueba', 'OTHER'),
+    ]);
+    const el: HTMLElement = fixture.nativeElement;
+    button(el, 'Venta de mostrador').click();
+    fixture.detectChanges();
+    const options = () =>
+      [...el.querySelectorAll('#sale-options [role="option"]')].map((o) =>
+        o.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    // Vacunas: ni el servicio ni la vacuna como producto; se explica dónde va
+    type(el, '#sale-search', 'vacu');
+    fixture.detectChanges();
+    expect(el.textContent).toContain('así queda en su carné y se programa el refuerzo');
+    expect(el.querySelector('a[href="/atenciones"]')?.textContent).toContain('Ir a Atenciones');
+    vi.advanceTimersByTime(300);
+    http
+      .expectOne((r) => r.url === '/api/inventory/products')
+      .flush({
+        items: [
+          {
+            id: 9,
+            name: 'Vacuna antirrábica',
+            category: 'VACCINE',
+            baseUnit: 'UNIT',
+            totalStock: 10,
+            controlled: false,
+            chargeable: true,
+            presentations: [{ id: 90, name: 'Dosis', factor: 1, price: 35, active: true }],
+          },
+        ],
+      });
+    fixture.detectChanges();
+    expect(options().join()).not.toContain('Vacuna antirrábica');
+    // "eco": primero lo que empieza así, luego palabra que empieza así, al final "reconsulta"
+    type(el, '#sale-search', 'eco');
+    fixture.detectChanges();
+    expect(options()[0]).toContain('Ecosistema de prueba');
+    expect(options()[1]).toContain('Certificado ecológico');
+    expect(options()[2]).toContain('Control (reconsulta)');
+    expect(options().join()).not.toContain('Ecografía');
+    expect(el.textContent).toContain(
+      'Ecografía abdominal se registra en la atención de la mascota: así queda la orden para el resultado',
+    );
+    vi.useRealTimers();
   });
 
   it('venta de mostrador: Enter agrega el producto sin usar el mouse', async () => {

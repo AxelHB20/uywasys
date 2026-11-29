@@ -35,6 +35,8 @@ export interface DeductRequest {
   batchId?: number | null;
   /** Merma: puede sacar lotes vencidos (los primeros en salir) */
   includeExpired?: boolean;
+  /** Sale primero de este lote (la vacuna que eligió el veterinario); si no alcanza, sigue FEFO */
+  preferBatchId?: number | null;
   petId?: number | null;
   vetId?: number | null;
   prescriptionRef?: string | null;
@@ -224,7 +226,7 @@ export class StockService {
         AND clinic_id = ${req.clinicId}
         AND quantity > 0
         ${req.batchId ? Prisma.sql`AND id = ${req.batchId}` : Prisma.empty}
-      ORDER BY expires_at ASC NULLS LAST, id ASC
+            ORDER BY ${req.preferBatchId ? Prisma.sql`(id = ${req.preferBatchId}) DESC,` : Prisma.empty} expires_at ASC NULLS LAST, id ASC
       FOR UPDATE`);
 
     const usable = batches.filter(

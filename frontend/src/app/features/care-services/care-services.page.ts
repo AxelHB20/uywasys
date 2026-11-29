@@ -61,22 +61,27 @@ const sizePrice = () =>
  */
 /** Dónde aparece cada categoría: la categoría decide en qué pantallas se puede cobrar */
 const CATEGORY_WHERE: Record<CareServiceCategory, string> = {
-  CONSULTATION: 'Aparece en la Atención, la Caja y los Presupuestos.',
-  VACCINATION: 'Aparece en la Atención, la Caja y los Presupuestos.',
-  DEWORMING: 'Aparece en la Atención, la Caja y los Presupuestos.',
-  SURGERY: 'Aparece en la Atención, la Caja y los Presupuestos.',
-  OTHER: 'Aparece en la Atención, la Caja y los Presupuestos.',
-  LAB: 'Aparece en Exámenes al pedir un análisis, y también en la Atención y la Caja.',
+  CONSULTATION:
+    'Se registra en la Atención (y en Presupuestos); luego se cobra en Caja. No se agrega suelto en Caja.',
+  VACCINATION:
+    'Se registra en la Atención (queda en el carné y programa el refuerzo); luego se cobra en Caja. No se agrega suelto en Caja.',
+  DEWORMING:
+    'Se registra en la Atención (y en Presupuestos); luego se cobra en Caja. No se agrega suelto en Caja.',
+  SURGERY:
+    'Se registra en la Atención (y en Presupuestos); luego se cobra en Caja. No se agrega suelto en Caja.',
+  OTHER:
+    'Aparece en la Atención, los Presupuestos y también en Caja para venderlo en mostrador (ej.: certificado, movilidad).',
+  LAB: 'Se pide en Exámenes o en la Atención (queda la orden para el resultado); luego se cobra en Caja. No se agrega suelto en Caja.',
   GROOMING:
     'Aparece solo en Grooming, al ingresar la mascota al tablero (con precio por tamaño). No sale en la Atención ni en la Caja.',
   HOSPITALIZATION:
     'Aparece al dar de alta en Hospitalización, como cobro por día de estadía; también en la Atención.',
 };
 const CATEGORY_SHORT: Record<CareServiceCategory, string> = {
-  CONSULTATION: 'Atención, Caja y Presupuestos',
-  VACCINATION: 'Atención, Caja y Presupuestos',
-  DEWORMING: 'Atención, Caja y Presupuestos',
-  SURGERY: 'Atención, Caja y Presupuestos',
+  CONSULTATION: 'Atención y Presupuestos',
+  VACCINATION: 'Atención y Presupuestos',
+  DEWORMING: 'Atención y Presupuestos',
+  SURGERY: 'Atención y Presupuestos',
   OTHER: 'Atención, Caja y Presupuestos',
   LAB: 'Exámenes y Atención',
   GROOMING: 'Solo en Grooming',

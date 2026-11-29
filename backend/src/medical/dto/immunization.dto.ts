@@ -36,6 +36,18 @@ export class CreateImmunizationDto {
   @IsIn(IMMUNIZATION_KINDS, { message: 'Elige vacuna o desparasitación' })
   kind: ImmunizationKind;
 
+  /** Servicio con el que se cobra (vacunación o desparasitación). Solo al aplicarla en una atención. */
+  @IsOptional()
+  @IsInt({ message: 'Elige el servicio' })
+  @Min(1)
+  careServiceId?: number;
+
+  /** Lote del inventario que se usó: sale ese del stock y su número va al carné */
+  @IsOptional()
+  @IsInt({ message: 'Elige el lote' })
+  @Min(1)
+  batchId?: number;
+
   @Transform(trim)
   @IsString({ message: 'Escribe la vacuna o el producto' })
   @Length(2, 100, {
@@ -80,6 +92,18 @@ export class CreateImmunizationDto {
   @IsString()
   @MaxLength(300, { message: 'Las notas admiten hasta 300 caracteres' })
   notes?: string | null;
+}
+
+export class ImmunizationOptionsQuery {
+  @IsIn(IMMUNIZATION_KINDS, { message: 'Elige vacuna o desparasitación' })
+  kind: ImmunizationKind;
+
+  /** Atención: avisa si el servicio ya está en la cuenta (por ejemplo, de un presupuesto) */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  visitId?: number;
 }
 
 export class VoidImmunizationDto {

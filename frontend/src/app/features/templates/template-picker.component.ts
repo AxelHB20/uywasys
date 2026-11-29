@@ -75,6 +75,7 @@ const normalize = (s: string) =>
   template: `
     <app-modal
       size="lg"
+      [compact]="true"
       [open]="open()"
       [title]="kind() === 'CONSULTATION' ? 'Usar plantilla de consulta' : 'Recetas frecuentes'"
       [description]="
@@ -110,7 +111,9 @@ const normalize = (s: string) =>
       } @else {
         <!-- PC y tablet acostada: lista a la izquierda y vista previa a la derecha.
              Celular y tablet parada: primero la lista; al tocar una, su vista previa -->
-        <div class="grid gap-5 lg:h-[min(58dvh,34rem)] lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <div
+          class="grid gap-5 lg:h-[min(58dvh,34rem)] lg:grid-cols-[18rem_minmax(0,1fr)] short:h-[calc(100dvh-15rem)] short:gap-4"
+        >
           <div class="flex min-h-0 flex-col gap-3" [class.max-lg:hidden]="showDetail()">
             <!-- En celular la búsqueda queda fija arriba mientras se baja por la lista -->
             <div
@@ -153,7 +156,7 @@ const normalize = (s: string) =>
                     type="button"
                     [id]="'tp-item-' + t.id"
                     [attr.aria-pressed]="selected()?.id === t.id"
-                    class="w-full rounded-xl px-3.5 py-2.5 text-left ring-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-anil-500"
+                    class="w-full rounded-xl px-3.5 py-2.5 text-left ring-1 short:py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-anil-500"
                     [class]="
                       selected()?.id === t.id
                         ? 'bg-anil-50 ring-anil-300'
@@ -242,7 +245,9 @@ const normalize = (s: string) =>
 
               <!-- Solo se pregunta si la plantilla pisa algo que ya escribiste -->
               @if (kind() === 'CONSULTATION' && conflicts().length) {
-                <fieldset class="mt-4 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200">
+                <fieldset
+                  class="mt-4 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 short:mt-3 short:p-3"
+                >
                   <legend class="sr-only">Qué hacer con lo que ya escribiste</legend>
                   <p class="flex gap-2 text-sm text-amber-950">
                     <app-icon name="alert" class="mt-0.5 size-4 shrink-0 text-amber-700" />
@@ -252,10 +257,10 @@ const normalize = (s: string) =>
                       {{ conflicts().length === 1 ? 'ese campo' : 'esos campos' }}?
                     </span>
                   </p>
-                  <div class="mt-3 grid gap-2 sm:grid-cols-2">
+                  <div class="mt-3 grid gap-2 sm:grid-cols-2 short:mt-2">
                     @for (m of modes; track m.value) {
                       <label
-                        class="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-white px-3.5 py-2.5 ring-1 has-checked:bg-anil-50 has-checked:ring-anil-300"
+                        class="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-white px-3.5 py-2.5 ring-1 has-checked:bg-anil-50 short:py-2 has-checked:ring-anil-300"
                         [class.ring-slate-200]="mode() !== m.value"
                       >
                         <input
@@ -276,7 +281,7 @@ const normalize = (s: string) =>
               }
 
               <div
-                class="mt-4 min-h-0 flex-1 overflow-y-auto rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200 focus-visible:ring-2 focus-visible:ring-anil-500 focus-visible:outline-none"
+                class="mt-4 min-h-0 flex-1 overflow-y-auto rounded-2xl bg-slate-50 p-4 ring-1 short:mt-3 ring-slate-200 focus-visible:ring-2 focus-visible:ring-anil-500 focus-visible:outline-none"
                 tabindex="0"
                 aria-label="Contenido de la plantilla"
               >

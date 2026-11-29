@@ -18,6 +18,7 @@ export const IMMUNIZATION_SELECT = {
   createdAt: true,
   voidedAt: true,
   voidReason: true,
+  chargeId: true,
   appliedBy: { select: { id: true, fullName: true, licenseNumber: true } },
 } satisfies Prisma.ImmunizationSelect;
 
@@ -42,6 +43,8 @@ export interface ImmunizationView {
   createdAt: Date;
   voidedAt: Date | null;
   voidReason: string | null;
+  /** Cargo con el que se cobró (null: antecedente, sin cobro o cobrado aparte) */
+  chargeId: number | null;
   appliedBy: { id: number; fullName: string; licenseNumber: string | null };
 }
 

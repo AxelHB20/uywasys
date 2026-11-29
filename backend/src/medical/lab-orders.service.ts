@@ -289,28 +289,73 @@ export class LabOrdersService {
         `«${notLab.name}» no es un examen activo: créalo en Servicios y precios con la categoría Laboratorio`,
       );
     const ordered = ids.map((id) => services.find((s) => s.id === id)!);
+    // El mismo examen pedido otra vez mientras espera resultado se cobraría dos veces (repetirlo
+    // después del resultado sí vale: control en hospitalización)
+    const already = await this.prisma.labOrderItem.findFirst({
+      where: {
+        careServiceId: { in: ids },
+        labOrder: {
+          clinicId: actor.clinicId,
+          visitId,
+          status: { in: ['REQUESTED', 'SAMPLE_TAKEN'] },
+        },
+      },
+      select: { name: true },
+    });
+    if (already)
+      throw new ConflictException(
+        `${already.name} ya está pedido y espera resultado: míralo en Exámenes de esta atención`,
+      );
     const prep = dto.charge ? await this.charges.prepare(actor) : null;
 
     const id = await this.prisma.$transaction(
       async (tx) => {
         const chargeIds: (number | null)[] = ordered.map(() => null);
         if (prep) {
-          const created = await this.charges.createInTx(
-            tx,
-            actor,
-            {
-              visitId,
-              items: ordered.map((s) => ({ careServiceId: s.id, quantity: 1 })),
-            },
-            prep,
-          );
-          // Un cargo por examen, en el mismo orden
-          created.charges.forEach((c) => {
-            const i = ordered.findIndex(
-              (s, idx) => s.id === c.careServiceId && chargeIds[idx] === null,
-            );
-            if (i >= 0) chargeIds[i] = c.id;
+          // Si el examen ya está en la cuenta sin pedido (de un presupuesto), se usa ese cargo
+          const linked = await tx.labOrderItem.findMany({
+            where: { labOrder: { visitId }, chargeId: { not: null } },
+            select: { chargeId: true },
           });
+          const loose = await tx.charge.findMany({
+            where: {
+              clinicId: actor.clinicId,
+              visitId,
+              status: { not: 'VOID' },
+              careServiceId: { in: ids },
+              id: { notIn: linked.map((l) => l.chargeId!) },
+            },
+            select: { id: true, careServiceId: true },
+            orderBy: { id: 'asc' },
+          });
+          ordered.forEach((s, i) => {
+            const c = loose.find((x) => x.careServiceId === s.id);
+            if (!c) return;
+            chargeIds[i] = c.id;
+            loose.splice(loose.indexOf(c), 1);
+          });
+          const missing = ordered.filter((_, i) => chargeIds[i] === null);
+          if (missing.length) {
+            const created = await this.charges.createInTx(
+              tx,
+              actor,
+              {
+                visitId,
+                items: missing.map((s) => ({
+                  careServiceId: s.id,
+                  quantity: 1,
+                })),
+              },
+              prep,
+            );
+            // Un cargo por examen, en el mismo orden
+            created.charges.forEach((c) => {
+              const i = ordered.findIndex(
+                (s, idx) => s.id === c.careServiceId && chargeIds[idx] === null,
+              );
+              if (i >= 0) chargeIds[i] = c.id;
+            });
+          }
         }
         const number = await reserveNumbers(tx, actor.clinicId, 'lab');
         const order = await tx.labOrder.create({

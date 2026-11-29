@@ -120,7 +120,6 @@ describe('Importación de productos desde Excel (e2e)', () => {
       'Código de barras': '7750000000011',
       'Precio con IGV': 150,
       'Stock mínimo': 50,
-      'Con receta (Sí/No)': 'Sí',
       'Psicotrópico DIGEMID (Sí/No)': 'No',
       Lote: 'MX1',
       'Vencimiento (MM/AAAA)': exp,
@@ -220,7 +219,6 @@ describe('Importación de productos desde Excel (e2e)', () => {
       where: { clinicId, name: 'Collar isabelino M' },
     });
     expect(collar.igv).toBe('EXEMPT');
-    expect(mel.requiresPrescription).toBe(true);
     expect(mel.movements[0].reason).toBe('Inventario inicial (importación)');
 
     const again = await http()

@@ -6,6 +6,8 @@ import {
   Immunization,
   ImmunizationCard,
   ImmunizationInput,
+  ImmunizationKind,
+  ImmunizationOption,
 } from './medical.models';
 
 /** Vacunas y desparasitaciones (carnet y recordatorios). */
@@ -19,6 +21,12 @@ export class ImmunizationsService {
 
   card(petId: number): Observable<ImmunizationCard> {
     return this.http.get<ImmunizationCard>(`/api/pets/${petId}/immunization-card`);
+  }
+
+  options(kind: ImmunizationKind, visitId?: number | null): Observable<ImmunizationOption[]> {
+    let params = new HttpParams().set('kind', kind);
+    if (visitId) params = params.set('visitId', visitId);
+    return this.http.get<ImmunizationOption[]>('/api/immunizations/options', { params });
   }
 
   create(input: ImmunizationInput): Observable<Immunization> {

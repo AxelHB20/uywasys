@@ -11,6 +11,7 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -37,7 +38,11 @@ import { UsedSuppliesComponent } from './used-supplies.component';
 import { FRONT_DESK_ROLES, SEX_LABELS, SPECIES_LABELS } from '../../core/services/clients.models';
 import { CareServicesService } from '../../core/services/care-services.service';
 import { CASH_ROLES } from '../../core/services/cash.models';
-import { CareService } from '../../core/services/inventory.models';
+import {
+  CareService,
+  CareServiceCategory,
+  ProductSummary,
+} from '../../core/services/inventory.models';
 import { InventoryService } from '../../core/services/inventory.service';
 import {
   CHARGE_STATUS_LABELS,
@@ -49,6 +54,8 @@ import {
 import { VisitsService } from '../../core/services/visits.service';
 import {
   CatalogOption,
+  normalizeText,
+  rankByTerm,
   toProductOptions,
   toServiceOptions,
 } from '../../shared/catalog/catalog-options';
@@ -140,6 +147,20 @@ interface CloseCheck {
 
 /** Espacio para completar que dejan las plantillas: "___" (2 o más guiones bajos) */
 const BLANK_RE = /_{2,}/g;
+
+/** Se registran con su propio botón, no sueltos en «Servicios y productos» */
+const ROUTED_CATEGORIES: CareServiceCategory[] = ['VACCINATION', 'DEWORMING', 'LAB'];
+const SEVERAL: Partial<Record<CareServiceCategory, string>> = {
+  VACCINATION: 'Las vacunas',
+  DEWORMING: 'Las desparasitaciones',
+  LAB: 'Los exámenes',
+};
+interface RoutedHint {
+  name: string;
+  plural: boolean;
+  serviceId: number | null;
+  to: 'vaccine' | 'deworming' | 'lab';
+}
 /** Campos de la consulta donde se buscan los "___", en orden */
 const BLANK_FIELDS = ['v-reason', 'v-anamnesis', 'v-exam', 'v-dx', 'v-notes'];
 
@@ -296,7 +317,7 @@ export class VisitPage {
     const doc = this.document;
     const target = doc.getElementById(add ? 'v-search' : 'charges-title');
     const reduce = doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    target?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    target?.scrollIntoView?.({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
     if (add) (target as HTMLInputElement | null)?.focus({ preventScroll: true });
   }
 
@@ -473,11 +494,17 @@ export class VisitPage {
   private readonly catalog = signal<CareService[]>([]);
   protected readonly search = new FormControl('', { nonNullable: true });
   private readonly term = toSignal(this.search.valueChanges, { initialValue: '' });
-  /** Baño y corte van por Grooming (con su groomer, checklist y constancia), salvo en la atención de un grooming */
+  /**
+   * Baño y corte van por Grooming (con su groomer, checklist y constancia), salvo en la atención de
+   * un grooming. Vacuna y desparasitación van por «Aplicar» (carné, refuerzo y lote) y los exámenes
+   * por «Pedir examen» (orden para el resultado): agregarlos sueltos los cobra sin registrarlos.
+   */
   private readonly chargeable = computed(() =>
     this.visit()?.grooming
       ? this.catalog()
-      : this.catalog().filter((s) => s.category !== 'GROOMING'),
+      : this.catalog().filter(
+          (s) => s.category !== 'GROOMING' && !ROUTED_CATEGORIES.includes(s.category),
+        ),
   );
   protected readonly serviceOptions = computed<CatalogOption[]>(() =>
     toServiceOptions(this.chargeable(), this.term()),
@@ -494,22 +521,91 @@ export class VisitPage {
     )[0];
     return match ? match.description : null;
   });
-  protected readonly productOptions = toSignal(
+  private readonly productResults = toSignal(
     this.search.valueChanges.pipe(
       map((q) => q.trim()),
       debounceTime(250),
       distinctUntilChanged(),
       switchMap((q) =>
         q.length < 2
-          ? of<CatalogOption[]>([])
+          ? of<ProductSummary[]>([])
           : this.inventory.list({ q, chargeable: true }).pipe(
-              map((page) => toProductOptions(page.items).slice(0, 6)),
-              catchError(() => of<CatalogOption[]>([])),
+              map((page) => page.items),
+              catchError(() => of<ProductSummary[]>([])),
             ),
       ),
     ),
-    { initialValue: [] as CatalogOption[] },
+    { initialValue: [] as ProductSummary[] },
   );
+  /** La vacuna suelta no se vende en la atención: se aplica (carné y lote) */
+  protected readonly productOptions = computed(() =>
+    toProductOptions(
+      this.productResults().filter((p) => this.visit()?.grooming || p.category !== 'VACCINE'),
+    ).slice(0, 6),
+  );
+  /** Si busca una vacuna o un examen, se le lleva al botón que lo registra bien */
+  protected readonly routedHint = computed<RoutedHint | null>(() => {
+    if (this.visit()?.grooming) return null;
+    const term = this.term().trim();
+    const q = normalizeText(term);
+    if (q.length < 2) return null;
+    const matches = rankByTerm(
+      this.catalog().filter(
+        (s) =>
+          s.active && ROUTED_CATEGORIES.includes(s.category) && normalizeText(s.name).includes(q),
+      ),
+      term,
+      (s) => s.name,
+    );
+    const service = matches[0];
+    if (service) {
+      // Si coinciden varios (busca "vacuna"), no se elige uno por él
+      const several = matches.filter((s) => s.category === service.category).length > 1;
+      return {
+        name: several ? SEVERAL[service.category]! : service.name,
+        plural: several,
+        serviceId: several ? null : service.id,
+        to:
+          service.category === 'LAB'
+            ? 'lab'
+            : service.category === 'VACCINATION'
+              ? 'vaccine'
+              : 'deworming',
+      };
+    }
+    const vaccine = this.productResults().find((p) => p.category === 'VACCINE');
+    return vaccine ? { name: vaccine.name, plural: false, serviceId: null, to: 'vaccine' } : null;
+  });
+  private readonly labsRef = viewChild(LabOrdersComponent);
+  /** «Aplicar» abierto desde el buscador: con el servicio ya elegido */
+  protected readonly applyPreset = signal<{
+    serviceId: number | null;
+    kind: 'VACCINE' | 'DEWORMING_INTERNAL';
+  } | null>(null);
+
+  protected followHint(hint: RoutedHint): void {
+    this.search.setValue('');
+    if (hint.to === 'lab') {
+      this.labsRef()?.openOrder(hint.serviceId ?? undefined);
+      setTimeout(() =>
+        this.document
+          .getElementById('lab-title')
+          ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }),
+      );
+      return;
+    }
+    this.applyPreset.set({
+      serviceId: hint.serviceId,
+      kind: hint.to === 'vaccine' ? 'VACCINE' : 'DEWORMING_INTERNAL',
+    });
+    this.addingVaccine.set(false);
+    setTimeout(() => {
+      this.addingVaccine.set(true);
+      this.document
+        .getElementById('vac-title')
+        ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    });
+  }
   protected readonly lines = new FormArray<LineGroup>([]);
 
   // ── Modales ──
@@ -804,7 +900,9 @@ export class VisitPage {
 
   protected askAdmit(): void {
     if (this.lines.length) {
-      this.toast.error('Tienes cargos sin registrar: regístralos o quítalos antes de internar.');
+      this.toast.error(
+        'Tienes servicios o productos sin agregar a la cuenta: agrégalos o quítalos antes de internar.',
+      );
       return;
     }
     this.modal.set('admit');
@@ -820,6 +918,9 @@ export class VisitPage {
   /** Agrega o reemplaza la aplicación sin recargar la atención (no pisa el SOAP sin guardar) */
   protected onImmunization(item: Immunization): void {
     this.addingVaccine.set(false);
+    this.applyPreset.set(null);
+    // Al aplicarla se cobra (o al anularla se quita el cobro): se recarga la cuenta
+    this.onPrescription();
     this.visit.update((v) => {
       if (!v) return v;
       const exists = v.immunizations.some((i) => i.id === item.id);
@@ -932,7 +1033,7 @@ export class VisitPage {
         this.saving.set(false);
         if (created.shortages.length)
           this.toast.info(
-            `Registrado. Ojo: se usó sin stock registrado ${created.shortages
+            `Agregado a la cuenta. Ojo: se usó sin stock registrado ${created.shortages
               .map(
                 (s) =>
                   `${formatQty(s.quantity)} ${unitLabel(s.baseUnit, s.quantity)} de ${s.product}`,
@@ -941,7 +1042,9 @@ export class VisitPage {
           );
         else
           this.toast.success(
-            created.charges.length === 1 ? 'Cargo registrado.' : 'Cargos registrados.',
+            created.charges.length === 1
+              ? 'Se agregó a la cuenta.'
+              : `Se agregaron ${created.charges.length} a la cuenta.`,
           );
         this.load(visit.id);
       },
@@ -979,7 +1082,9 @@ export class VisitPage {
 
   protected askClose(): void {
     if (this.lines.length) {
-      this.toast.error('Tienes cargos sin registrar: regístralos o quítalos antes de cerrar.');
+      this.toast.error(
+        'Tienes servicios o productos sin agregar a la cuenta: agrégalos o quítalos antes de cerrar.',
+      );
       return;
     }
     const visit = this.visit();
@@ -1094,6 +1199,22 @@ export class VisitPage {
     for (const o of this.context()?.overdue ?? [])
       if (!applied.has(o.name.trim().toLowerCase()))
         checks.push({ text: `${o.name} está vencida: ¿se aplicó o se le recordó al dueño?` });
+    // Carné y cuenta cuadran: lo aplicado aquí se cobró y lo cobrado está en el carné
+    const live = new Set(v.charges.filter((c) => c.status !== 'VOID').map((c) => c.id));
+    for (const i of v.immunizations)
+      if (!i.voidedAt && !i.external && i.visitId === v.id && !(i.chargeId && live.has(i.chargeId)))
+        checks.push({
+          text: `${i.name} está en el carné sin cobro. Si no era campaña, anúlala y aplícala con su servicio.`,
+        });
+    for (const c of v.charges)
+      if (
+        c.status !== 'VOID' &&
+        (c.category === 'VACCINATION' || c.category === 'DEWORMING') &&
+        !c.immunizationId
+      )
+        checks.push({
+          text: `${c.description} está en la cuenta pero no en el carné: regístrala con «Aplicar».`,
+        });
     return checks;
   });
 

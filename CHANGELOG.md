@@ -4,6 +4,21 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Atención: vacuna en un solo paso y exámenes sin cobro doble (28 nov)
+- **«Aplicar» vacuna o desparasitación:** elige el servicio (precio) y el **lote del stock** (con vencimiento y lo que queda; arriba el que vence primero). En un paso: carné con el lote real, refuerzo, cobro y salida de ese lote. Opciones «Sin cobro» (campaña) y «En otro lugar» (antecedente). Si no hay stock, se escribe el lote y queda el faltante. Si el servicio ya estaba en la cuenta (presupuesto), usa ese cobro.
+- **Anular** una vacuna quita su cobro sin pagar y devuelve la dosis al mismo lote; pagado, se queda.
+- **Backend:** `immunizations.charge_id` (migración `20261128180000_vacuna_con_cobro`); `POST /immunizations` acepta `careServiceId` y `batchId` (valida categoría y que el lote sea de la vacuna del servicio); nuevo `GET /immunizations/options?kind&visitId`; el stock acepta un lote preferido (`preferBatchId`, si no alcanza sigue FEFO). `ChargeView` trae `category` e `immunizationId`.
+- **Exámenes:** no se pide el mismo examen mientras espera resultado («Ya está pedido · espera resultado», 409 en el backend); si ya estaba en la cuenta sin pedido, se usa ese cobro.
+- **Servicios y productos de la atención:** vacunación, desparasitación, laboratorio y la vacuna suelta ya no se agregan sueltos: aviso con **Aplicar** o **Pedir examen** (con el examen elegido). Botón «Agregar a la cuenta (N)».
+- **Cerrar atención** avisa vacunas del carné sin cobro y vacunas cobradas que no están en el carné.
+- **Tablet de pie:** tarjeta Paciente en 2 columnas. Botones de tipo de vacuna con nombre accesible igual al texto visible.
+
+### Atención: «Usar plantilla» entra mejor en laptop y tablet (28 nov)
+- **Laptop y tablet acostada (pantallas bajas, ≤ 820 px de alto):** menos aire arriba y abajo, el aviso «Ya escribiste en…» más compacto y la vista previa usa el alto de la pantalla (en 1366×768 pasa de ~207 px a ~313 px; se ven las 6 plantillas). Mismo diseño, solo más ajustado, como el cobro de Caja.
+- **Tablet parada:** la ventana es más ancha (672 px en vez de 512 px): los textos se cortan menos.
+- **PC grande (1920×1080) y celular:** sin cambios. Vale también para «Recetas frecuentes». Nueva opción `compact` en `app-modal`.
+
+
 ### Caja: descuento al cobrar y textos que se entienden (28 nov)
 - **Descuento en Caja (monto fijo en soles):** un solo «Descuento» abajo, junto a «Paga solo una parte (abono)», en el cobro y en Venta de mostrador: monto, motivo de un toque («Cliente frecuente», «Campaña», «Albergue o rescate», «Ajuste de precio») u otro escrito, y al lado «− S/ 20.00 · queda S/ 460.00». El total dice «Incluye descuento − S/ 20.00». El sistema lo reparte entre las líneas según su importe (lo que sobra de céntimos, a las más grandes), así la boleta lleva el descuento en cada línea.
 - **Tope:** hasta el tope de la clínica (10 % por defecto) cualquiera lo da; si pasa, «Pasa del 10 % (máx. S/ 4.60): solo el administrador puede darlo» (también en Atención y Presupuestos). El administrador cambia el tope en **Configuración → Descuentos**.
@@ -13,6 +28,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 - **Textos de Caja:** «Consulta general, Vacuna y 1 más» en lugar de «3 cargos»; «ya pagó S/ 23.00 · falta S/ 23.00» en la lista y en el cobro; etiqueta «Venta de mostrador» (antes «Mostrador»); «Cobrado en esta caja», «Promedio por cobro», «13 clientes deben»; «Salida de dinero» en lugar de «Egreso»; «Paga con dos medios (ej.: efectivo + Yape)» en lugar de «Dividir el pago».
 - **Cobro y Venta de mostrador en laptop:** en laptops de poca altura (1366×768, 1280×720) el modal es más angosto (864 px) y los botones de «Cómo paga», las pestañas del comprobante, el total y el encabezado son un poco más chicos, así se ve todo hasta «Cobrar» sin bajar. En pantallas grandes (1920) y en tablet y celular se ve igual que antes. Variante `short` en `styles.css`.
 - **Caja en celular:** nombre del cliente completo con el monto y «Cobrar» debajo; resumen en una línea que se abre («Ver resumen»), así la lista Por cobrar se ve primero; «Transferencia» ya no se monta sobre el monto; «hace 30 días» no se parte.
+- **Caja ya no cobra lo clínico "por fuera":** el buscador de «Agregar producto o servicio» y de Venta de mostrador no ofrece consulta, vacunación, desparasitación, cirugía, exámenes ni hospitalización, ni vacunas como producto. Si se escriben, sale «Vacunación antirrábica se registra en la atención de la mascota: así queda en su carné y se programa el refuerzo. Luego aparece aquí para cobrarlo» (en exámenes: «así queda la orden para el resultado») con **Ir a Atenciones**. El servidor también lo rechaza en cobros y ventas de mostrador.
+- **Buscador ordenado por parecido:** primero lo que empieza con lo escrito, luego lo que tiene una palabra que empieza así y al final lo que solo lo contiene («eco» → «Ecografía» antes que «reconsulta»). También en Atención y Presupuestos.
+- **Servicios y precios:** cada categoría dice dónde se registra y dónde se cobra (las clínicas: en la Atención, luego en Caja; «Otro»: también en Caja para mostrador).
+- **Plantilla de Excel sin «Con receta (Sí/No)»:** no se veía ni hacía nada en el sistema (la receta la piden los psicotrópicos). Las plantillas anteriores con esa columna se siguen leyendo.
 - **Costo con o sin IGV:** en Agregar producto, Cargar stock y Registrar compra se elige «El costo viene: Con IGV / Sin IGV» (como en Recibir compra); con IGV se muestra «Se guarda sin IGV: S/ 21.19» y se guarda sin IGV.
 - **Unidad SUNAT:** solo la ve y cambia el administrador.
 - **Corregir productos:** dice «Conteo físico», como el botón de la ficha.

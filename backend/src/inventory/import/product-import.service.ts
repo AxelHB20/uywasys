@@ -211,7 +211,6 @@ export class ProductImportService {
         price: 150,
         igv: 'Gravado',
         minStock: 50,
-        requiresPrescription: 'Sí',
         controlled: 'No',
         lotNumber: 'MX2611',
         expiresAt: '03/2027',
@@ -272,7 +271,6 @@ export class ProductImportService {
     ]);
     addList(sheet, col('baseUnit'), ['Unidad', 'Tableta', 'Caja', 'Frasco']);
     addList(sheet, col('igv'), ['Gravado', 'Exonerado', 'Inafecto']);
-    addList(sheet, col('requiresPrescription'), ['Sí', 'No']);
     addList(sheet, col('controlled'), ['Sí', 'No']);
     addHelpSheet(workbook, [
       'Cómo llenar la plantilla de productos de Uywa',

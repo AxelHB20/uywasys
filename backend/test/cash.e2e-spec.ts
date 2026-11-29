@@ -912,6 +912,19 @@ describe('Caja: sesiones, cobros, mostrador, egresos y arqueo (e2e)', () => {
       })
       .expect(201);
     expect(sale.body.receipt.totals.paid).toBe(40.5);
+    // Lo clínico no se cobra por fuera: consulta o vacuna se registran en la atención
+    const clinical = await http()
+      .post('/api/cash/counter-sales')
+      .set('Cookie', cookies.cashier)
+      .send({
+        requestKey: randomUUID(),
+        items: [{ careServiceId: ids.sConsult, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 50, tendered: 50 }],
+      })
+      .expect(400);
+    expect(clinical.body.message).toContain(
+      'se registra en la atención de la mascota',
+    );
     const limit = await http()
       .get('/api/clinic/discount-limit')
       .set('Cookie', cookies.cashier)
