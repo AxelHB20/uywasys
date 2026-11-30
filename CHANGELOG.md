@@ -4,6 +4,30 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Demo: inventario y servicios como una clínica real de Lima (30 nov)
+- **Inventario: 61 productos** (antes 23) con marcas que se venden en Perú:
+  - **Vacunas:** Vanguard Plus 5/L4, Rabisin, Felocell 3, Nobivac Puppy DP y KC, Purevax FeLV.
+  - **Antiparasitarios:** Bravecto, NexGard, NexGard Spectra, Simparica, Frontline Plus, Drontal Plus, Milbemax, Seresto.
+  - **Medicamentos:** Apoquel, Baytril, metronidazol, prednisolona, omeprazol, Otomax, Cerenia, dexametasona.
+  - **Alimentos:** Pro Plan, Royal Canin Gastrointestinal, Hill's a/d, Ricocan, Mimaskot, Churu.
+  - **Insumos:** catéter, gasas, sutura, microchip, tests rápidos.
+  - **Higiene y accesorios.**
+  - Cada producto entra con su compra, su proveedor y su lote.
+- **Servicios: 44** (antes 21):
+  - consulta a domicilio y dermatológica;
+  - vacunas de cachorro, KC y leucemia felina;
+  - desparasitación de gato y pipeta aplicada;
+  - esterilizaciones y castración felina, sutura;
+  - urianálisis, tests rápidos parvo y VIF/ViLeF, raspado, radiografía;
+  - certificado de viaje, microchip, inyectable, curación;
+  - baño antipulgas, deslanado, glándulas.
+  - Cada uno con los insumos que gasta.
+- **Historia:**
+  - las vacunas y desparasitaciones se registran como «Aplicar», unidas a su cobro y con el lote real;
+  - casos nuevos: dermatitis atópica, herida por mordedura y certificado de viaje;
+  - ventas de mostrador más variadas, con el precio tomado del catálogo;
+  - las recetas frecuentes de Otomax y metronidazol salen del inventario.
+
 ### Atención: vacuna en un solo paso y exámenes sin cobro doble (28 nov)
 - **«Aplicar» vacuna o desparasitación:** elige el servicio (precio) y el **lote del stock** (con vencimiento y lo que queda; arriba el que vence primero). En un paso: carné con el lote real, refuerzo, cobro y salida de ese lote. Opciones «Sin cobro» (campaña) y «En otro lugar» (antecedente). Si no hay stock, se escribe el lote y queda el faltante. Si el servicio ya estaba en la cuenta (presupuesto), usa ese cobro.
 - **Anular** una vacuna quita su cobro sin pagar y devuelve la dosis al mismo lote; pagado, se queda.

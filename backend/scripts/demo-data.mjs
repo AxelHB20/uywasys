@@ -663,6 +663,38 @@ const CASES = [
     plan: 'Análisis de sangre y profilaxis dental programada.',
     lab: true,
   },
+  {
+    reason: 'Picazón que no se quita',
+    anamnesis: 'Se lame las patas y se rasca hace meses; empeora en verano.',
+    exam: 'Eritema interdigital y en axilas. Sin pulgas.',
+    dx: 'Dermatitis atópica',
+    definitive: false,
+    plan: 'Raspado de piel negativo. Apoquel por 14 días y control.',
+    rx: ['Apoquel 16 mg', '1/2 tableta', 'Cada 12 horas', '14 días'],
+    service: 'dermatologica',
+    extra: ['raspado'],
+    dogOnly: true,
+  },
+  {
+    reason: 'Herida por pelea',
+    anamnesis: 'Peleó con otro perro en la calle; herida en el cuello.',
+    exam: 'Herida punzante de 2 cm, sin compromiso profundo.',
+    dx: 'Herida por mordedura',
+    definitive: true,
+    plan: 'Limpieza y curación. Antibiótico 7 días. Control en 3 días.',
+    rx: ['Enrofloxacino 50 mg', '1 tableta', 'Cada 24 horas', '7 días'],
+    extra: ['curacion', 'inyectable'],
+    dogOnly: true,
+  },
+  {
+    reason: 'Certificado para viaje',
+    anamnesis: 'Viaja a Cusco con la familia y necesita su certificado.',
+    exam: 'Buen estado general. Vacunas al día.',
+    dx: 'Paciente sano',
+    definitive: true,
+    plan: 'Se emite el certificado de salud.',
+    service: 'certificado',
+  },
 ];
 
 // ── Base de datos: crear la clínica aparte y llevar cada día a su fecha ──
@@ -988,7 +1020,7 @@ async function markExpiringLot() {
   await db.query(
     `UPDATE product_batches SET expires_at = $2 WHERE id = (
        SELECT b.id FROM product_batches b JOIN products p ON p.id = b.product_id
-       WHERE b.clinic_id = $1 AND p.name = 'Vacuna triple felina' AND b.quantity > 0 ORDER BY b.id LIMIT 1)`,
+       WHERE b.clinic_id = $1 AND p.name = 'Felocell 3 (triple felina)' AND b.quantity > 0 ORDER BY b.id LIMIT 1)`,
     [clinicId, day(18)],
   );
 }
@@ -1099,7 +1131,9 @@ async function seedTemplates(cookie, products) {
         notes: 'Limpiar el oído antes de cada aplicación. No bañar por 7 días.',
         items: [
           {
-            drug: 'Otomax (gotas óticas)',
+            ...sale('otomax'),
+            drug: 'Otomax gotas óticas 15 ml',
+            dispenseQuantity: 1,
             dose: '5 gotas',
             route: 'Ótica',
             frequency: 'Cada 12 horas',
@@ -1135,7 +1169,7 @@ async function seedTemplates(cookie, products) {
         items: [
           {
             ...sale('amoxicilina'),
-            drug: 'Amoxicilina 250 mg',
+            drug: 'Amoxicilina + ác. clavulánico 250 mg',
             dose: '20 mg/kg',
             route: 'Oral',
             frequency: 'Cada 12 horas',
@@ -1162,6 +1196,8 @@ async function seedTemplates(cookie, products) {
           'Ayuno de 12 horas, luego dieta blanda en porciones pequeñas por 3 días.',
         items: [
           {
+            ...sale('metronidazol'),
+            dispenseQuantity: 10,
             drug: 'Metronidazol 250 mg',
             dose: '15 mg/kg',
             route: 'Oral',
@@ -1186,7 +1222,7 @@ async function seedTemplates(cookie, products) {
         items: [
           {
             ...sale('antipulgas'),
-            drug: 'Antipulgas masticable 10-20 kg',
+            drug: 'Bravecto 10-20 kg (masticable)',
             dose: '1 tableta',
             route: 'Oral',
             frequency: 'Una sola vez',
@@ -1723,11 +1759,13 @@ async function main() {
   const buy = async (key, product, purchase) => {
     let id = products[key]?.id;
     if (!id) {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { restock: _restock, ...body } = product;
       const { data } = await call(
         vet.cookie,
         'POST',
         '/inventory/products',
-        product,
+        body,
       );
       id = data.id;
       products[key] = {
@@ -1770,48 +1808,48 @@ async function main() {
   };
   const CATALOG = {
     sextuple: {
-      name: 'Vacuna séxtuple canina',
+      name: 'Vanguard Plus 5/L4 (séxtuple canina)',
       category: 'VACCINE',
       baseUnit: 'UNIT',
       minStock: 8,
       presentations: [{ name: 'Dosis', factor: 1, price: 60 }],
     },
     triple: {
-      name: 'Vacuna triple felina',
+      name: 'Felocell 3 (triple felina)',
       category: 'VACCINE',
       baseUnit: 'UNIT',
       minStock: 5,
       presentations: [{ name: 'Dosis', factor: 1, price: 55 }],
     },
     rabia: {
-      name: 'Vacuna antirrábica',
+      name: 'Rabisin (antirrábica)',
       category: 'VACCINE',
       baseUnit: 'UNIT',
       minStock: 8,
       presentations: [{ name: 'Dosis', factor: 1, price: 35 }],
     },
     antipulgas: {
-      name: 'Antipulgas masticable 10-20 kg',
+      name: 'Bravecto 10-20 kg (masticable, 3 meses)',
       category: 'ANTIPARASITIC',
       baseUnit: 'TABLET',
       minStock: 6,
-      presentations: [{ name: 'Tableta', factor: 1, price: 85 }],
+      presentations: [{ name: 'Tableta', factor: 1, price: 155 }],
     },
     pipeta: {
-      name: 'Pipeta antipulgas gato',
+      name: 'Frontline Plus gato (pipeta)',
       category: 'ANTIPARASITIC',
       baseUnit: 'UNIT',
       minStock: 6,
-      presentations: [{ name: 'Pipeta', factor: 1, price: 38 }],
+      presentations: [{ name: 'Pipeta', factor: 1, price: 45 }],
     },
     desparasitante: {
-      name: 'Desparasitante interno perro',
+      name: 'Drontal Plus perro 10 kg (tableta)',
       category: 'ANTIPARASITIC',
       baseUnit: 'TABLET',
       minStock: 20,
       presentations: [
-        { name: 'Caja x 10', factor: 10, price: 120 },
-        { name: 'Tableta', factor: 1, price: 15 },
+        { name: 'Caja x 10', factor: 10, price: 140 },
+        { name: 'Tableta', factor: 1, price: 16 },
       ],
     },
     meloxicam: {
@@ -1827,7 +1865,7 @@ async function main() {
       ],
     },
     amoxicilina: {
-      name: 'Amoxicilina 250 mg',
+      name: 'Amoxicilina + ác. clavulánico 250 mg',
       category: 'MEDICINE',
       baseUnit: 'TABLET',
       minStock: 20,
@@ -1855,7 +1893,7 @@ async function main() {
       ],
     },
     champu: {
-      name: 'Champú clorhexidina',
+      name: 'Champú clorhexidina 2 %',
       category: 'HYGIENE',
       baseUnit: 'ML',
       minStock: 500,
@@ -1869,25 +1907,25 @@ async function main() {
       presentations: [{ name: 'Galón 3.8 L', factor: 3800, price: 95 }],
     },
     alimento: {
-      name: 'Alimento balanceado adulto 3 kg',
+      name: 'Pro Plan Adulto razas medianas 3 kg',
       category: 'FOOD',
       baseUnit: 'UNIT',
       minStock: 4,
-      presentations: [{ name: 'Bolsa 3 kg', factor: 1, price: 89 }],
+      presentations: [{ name: 'Bolsa 3 kg', factor: 1, price: 119 }],
     },
     alimentoGato: {
-      name: 'Alimento gato adulto 1.5 kg',
+      name: 'Pro Plan Gato Adulto 1.5 kg',
       category: 'FOOD',
       baseUnit: 'UNIT',
       minStock: 4,
-      presentations: [{ name: 'Bolsa 1.5 kg', factor: 1, price: 52 }],
+      presentations: [{ name: 'Bolsa 1.5 kg', factor: 1, price: 72 }],
     },
     snack: {
-      name: 'Snack dental perro',
+      name: 'Dentastix razas medianas x 7',
       category: 'FOOD',
       baseUnit: 'UNIT',
       minStock: 10,
-      presentations: [{ name: 'Unidad', factor: 1, price: 6 }],
+      presentations: [{ name: 'Paquete x 7', factor: 1, price: 24 }],
     },
     collar: {
       name: 'Collar isabelino talla M',
@@ -1931,6 +1969,444 @@ async function main() {
       minStock: 5,
       presentations: [{ name: 'Unidad', factor: 1, price: 29 }],
     },
+
+    // ── Más variedad, como una clínica de verdad en Lima (con su compra en `restock`) ──
+    puppyDp: {
+      name: 'Nobivac Puppy DP (cachorros)',
+      category: 'VACCINE',
+      baseUnit: 'UNIT',
+      minStock: 6,
+      presentations: [{ name: 'Dosis', factor: 1, price: 45 }],
+      restock: { qty: 15, cost: 22, lot: 'NP', days: 200, doc: 0 },
+    },
+    kc: {
+      name: 'Nobivac KC (tos de las perreras)',
+      category: 'VACCINE',
+      baseUnit: 'UNIT',
+      minStock: 4,
+      presentations: [{ name: 'Dosis', factor: 1, price: 60 }],
+      restock: { qty: 10, cost: 34, lot: 'KC', days: 220, doc: 0 },
+    },
+    felv: {
+      name: 'Purevax FeLV (leucemia felina)',
+      category: 'VACCINE',
+      baseUnit: 'UNIT',
+      minStock: 3,
+      presentations: [{ name: 'Dosis', factor: 1, price: 80 }],
+      restock: { qty: 8, cost: 48, lot: 'FL', days: 260, doc: 0 },
+    },
+    nexgard: {
+      name: 'NexGard 4.1-10 kg (masticable)',
+      category: 'ANTIPARASITIC',
+      baseUnit: 'TABLET',
+      minStock: 6,
+      presentations: [{ name: 'Tableta', factor: 1, price: 58 }],
+      restock: {
+        qty: 30,
+        cost: 38,
+        lot: 'NG',
+        days: 500,
+        doc: 1,
+        supplier: 'Agrovet del Centro E.I.R.L.',
+      },
+    },
+    simparica: {
+      name: 'Simparica 10.1-20 kg (masticable)',
+      category: 'ANTIPARASITIC',
+      baseUnit: 'TABLET',
+      minStock: 6,
+      presentations: [{ name: 'Tableta', factor: 1, price: 65 }],
+      restock: {
+        qty: 24,
+        cost: 42,
+        lot: 'SP',
+        days: 520,
+        doc: 1,
+        supplier: 'Agrovet del Centro E.I.R.L.',
+      },
+    },
+    spectra: {
+      name: 'NexGard Spectra 15.1-30 kg',
+      category: 'ANTIPARASITIC',
+      baseUnit: 'TABLET',
+      minStock: 4,
+      presentations: [{ name: 'Tableta', factor: 1, price: 82 }],
+      restock: {
+        qty: 16,
+        cost: 55,
+        lot: 'NS',
+        days: 480,
+        doc: 1,
+        supplier: 'Agrovet del Centro E.I.R.L.',
+      },
+    },
+    frontlinePerro: {
+      name: 'Frontline Plus perro 10-20 kg (pipeta)',
+      category: 'ANTIPARASITIC',
+      baseUnit: 'UNIT',
+      minStock: 6,
+      presentations: [{ name: 'Pipeta', factor: 1, price: 52 }],
+      restock: {
+        qty: 24,
+        cost: 31,
+        lot: 'FP',
+        days: 600,
+        doc: 1,
+        supplier: 'Agrovet del Centro E.I.R.L.',
+      },
+    },
+    milbemax: {
+      name: 'Milbemax gato (tableta)',
+      category: 'ANTIPARASITIC',
+      baseUnit: 'TABLET',
+      minStock: 10,
+      presentations: [
+        { name: 'Caja x 2', factor: 2, price: 40 },
+        { name: 'Tableta', factor: 1, price: 22 },
+      ],
+      restock: {
+        qty: 15,
+        factor: 2,
+        cost: 26,
+        lot: 'MB',
+        days: 540,
+        doc: 1,
+        supplier: 'Agrovet del Centro E.I.R.L.',
+      },
+    },
+    seresto: {
+      name: 'Collar Seresto perro más de 8 kg',
+      category: 'ANTIPARASITIC',
+      baseUnit: 'UNIT',
+      minStock: 2,
+      presentations: [{ name: 'Collar', factor: 1, price: 189 }],
+      restock: {
+        qty: 6,
+        cost: 128,
+        lot: 'SR',
+        days: 900,
+        doc: 1,
+        supplier: 'Agrovet del Centro E.I.R.L.',
+      },
+    },
+    enrofloxacino: {
+      name: 'Enrofloxacino 50 mg (Baytril)',
+      category: 'MEDICINE',
+      baseUnit: 'TABLET',
+      minStock: 20,
+      requiresPrescription: true,
+      presentations: [
+        { name: 'Caja x 100', factor: 100, price: 140 },
+        { name: 'Blíster x 10', factor: 10, price: 22 },
+        { name: 'Tableta', factor: 1, price: 3 },
+      ],
+      restock: { qty: 2, factor: 100, cost: 80, lot: 'EF', days: 540, doc: 2 },
+    },
+    metronidazol: {
+      name: 'Metronidazol 250 mg',
+      category: 'MEDICINE',
+      baseUnit: 'TABLET',
+      minStock: 20,
+      requiresPrescription: true,
+      presentations: [
+        { name: 'Caja x 100', factor: 100, price: 90 },
+        { name: 'Blíster x 10', factor: 10, price: 15 },
+        { name: 'Tableta', factor: 1, price: 2 },
+      ],
+      restock: { qty: 2, factor: 100, cost: 45, lot: 'MT', days: 500, doc: 2 },
+    },
+    prednisolona: {
+      name: 'Prednisolona 5 mg',
+      category: 'MEDICINE',
+      baseUnit: 'TABLET',
+      minStock: 20,
+      requiresPrescription: true,
+      presentations: [
+        { name: 'Caja x 100', factor: 100, price: 60 },
+        { name: 'Blíster x 10', factor: 10, price: 10 },
+        { name: 'Tableta', factor: 1, price: 1.5 },
+      ],
+      restock: { qty: 2, factor: 100, cost: 28, lot: 'PD', days: 560, doc: 2 },
+    },
+    omeprazol: {
+      name: 'Omeprazol 20 mg',
+      category: 'MEDICINE',
+      baseUnit: 'TABLET',
+      minStock: 20,
+      presentations: [
+        { name: 'Caja x 100', factor: 100, price: 50 },
+        { name: 'Blíster x 10', factor: 10, price: 8 },
+      ],
+      restock: { qty: 1, factor: 100, cost: 22, lot: 'OM', days: 600, doc: 2 },
+    },
+    apoquel: {
+      name: 'Apoquel 16 mg (oclacitinib)',
+      category: 'MEDICINE',
+      baseUnit: 'TABLET',
+      minStock: 20,
+      requiresPrescription: true,
+      presentations: [
+        { name: 'Caja x 20', factor: 20, price: 240 },
+        { name: 'Tableta', factor: 1, price: 14 },
+      ],
+      restock: { qty: 3, factor: 20, cost: 180, lot: 'APQ', days: 480, doc: 2 },
+    },
+    otomax: {
+      name: 'Otomax gotas óticas 15 ml',
+      category: 'MEDICINE',
+      baseUnit: 'UNIT',
+      minStock: 4,
+      requiresPrescription: true,
+      presentations: [{ name: 'Frasco 15 ml', factor: 1, price: 68 }],
+      restock: { qty: 10, cost: 42, lot: 'OT', days: 420, doc: 2 },
+    },
+    cerenia: {
+      name: 'Cerenia 10 mg/ml inyectable (maropitant)',
+      category: 'MEDICINE',
+      baseUnit: 'ML',
+      minStock: 10,
+      requiresPrescription: true,
+      presentations: [{ name: 'Frasco x 20 ml', factor: 20, price: 260 }],
+      restock: { qty: 2, factor: 20, cost: 190, lot: 'CR', days: 500, doc: 2 },
+    },
+    dexametasona: {
+      name: 'Dexametasona 2 mg/ml inyectable',
+      category: 'MEDICINE',
+      baseUnit: 'ML',
+      minStock: 30,
+      requiresPrescription: true,
+      presentations: [{ name: 'Frasco x 50 ml', factor: 50, price: 25 }],
+      restock: { qty: 3, factor: 50, cost: 12, lot: 'DX', days: 620, doc: 2 },
+    },
+    metoclopramida: {
+      name: 'Metoclopramida 5 mg/ml inyectable',
+      category: 'MEDICINE',
+      baseUnit: 'ML',
+      minStock: 20,
+      presentations: [{ name: 'Frasco x 10 ml', factor: 10, price: 12 }],
+      restock: { qty: 5, factor: 10, cost: 5, lot: 'MC', days: 600, doc: 2 },
+    },
+    cateter: {
+      name: 'Catéter intravenoso 22G',
+      category: 'SUPPLY',
+      baseUnit: 'UNIT',
+      minStock: 15,
+      presentations: [{ name: 'Caja x 50', factor: 50, price: 90 }],
+      restock: { qty: 2, factor: 50, cost: 60, lot: 'CT', days: 1000, doc: 3 },
+    },
+    gasa: {
+      name: 'Gasa estéril 10 x 10 cm',
+      category: 'SUPPLY',
+      baseUnit: 'UNIT',
+      minStock: 50,
+      presentations: [{ name: 'Paquete x 100', factor: 100, price: 30 }],
+      restock: { qty: 3, factor: 100, cost: 18, lot: 'GS', days: 1000, doc: 3 },
+    },
+    alcohol: {
+      name: 'Alcohol 70 % 1 L',
+      category: 'SUPPLY',
+      baseUnit: 'ML',
+      minStock: 1000,
+      presentations: [{ name: 'Frasco 1 L', factor: 1000, price: 15 }],
+      restock: { qty: 4, factor: 1000, cost: 9, lot: 'AL', days: 900, doc: 3 },
+    },
+    venda: {
+      name: 'Venda elástica 5 cm',
+      category: 'SUPPLY',
+      baseUnit: 'UNIT',
+      minStock: 10,
+      presentations: [{ name: 'Unidad', factor: 1, price: 4 }],
+      restock: { qty: 24, cost: 2, lot: 'VE', days: 1000, doc: 3 },
+    },
+    sutura: {
+      name: 'Sutura absorbible 3-0',
+      category: 'SUPPLY',
+      baseUnit: 'UNIT',
+      minStock: 6,
+      presentations: [{ name: 'Caja x 12', factor: 12, price: 140 }],
+      restock: { qty: 2, factor: 12, cost: 95, lot: 'SU', days: 900, doc: 3 },
+    },
+    microchip: {
+      name: 'Microchip ISO 15 dígitos con aplicador',
+      category: 'SUPPLY',
+      baseUnit: 'UNIT',
+      minStock: 3,
+      presentations: [{ name: 'Unidad', factor: 1, price: 30 }],
+      restock: { qty: 10, cost: 18, lot: 'MC-ISO', days: 1500, doc: 3 },
+    },
+    testParvo: {
+      name: 'Test rápido Parvo/Corona canino',
+      category: 'SUPPLY',
+      baseUnit: 'UNIT',
+      minStock: 4,
+      presentations: [{ name: 'Caja x 10', factor: 10, price: 180 }],
+      restock: { qty: 2, factor: 10, cost: 120, lot: 'TP', days: 400, doc: 3 },
+    },
+    testFelino: {
+      name: 'Test rápido VIF/ViLeF felino',
+      category: 'SUPPLY',
+      baseUnit: 'UNIT',
+      minStock: 3,
+      presentations: [{ name: 'Caja x 10', factor: 10, price: 380 }],
+      restock: { qty: 1, factor: 10, cost: 260, lot: 'TV', days: 400, doc: 3 },
+    },
+    rcGastro: {
+      name: 'Royal Canin Gastrointestinal perro 2 kg',
+      category: 'FOOD',
+      baseUnit: 'UNIT',
+      minStock: 3,
+      presentations: [{ name: 'Bolsa 2 kg', factor: 1, price: 145 }],
+      restock: {
+        qty: 8,
+        cost: 98,
+        lot: 'RG',
+        days: 300,
+        doc: 4,
+        supplier: 'Distribuidora PetFood S.A.C.',
+      },
+    },
+    hillsAd: {
+      name: "Hill's a/d lata 156 g (recuperación)",
+      category: 'FOOD',
+      baseUnit: 'UNIT',
+      minStock: 6,
+      presentations: [{ name: 'Lata 156 g', factor: 1, price: 19 }],
+      restock: {
+        qty: 24,
+        cost: 12,
+        lot: 'HA',
+        days: 540,
+        doc: 4,
+        supplier: 'Distribuidora PetFood S.A.C.',
+      },
+    },
+    ricocan: {
+      name: 'Ricocan Adulto razas medianas 15 kg',
+      category: 'FOOD',
+      baseUnit: 'UNIT',
+      minStock: 2,
+      presentations: [{ name: 'Saco 15 kg', factor: 1, price: 139 }],
+      restock: {
+        qty: 6,
+        cost: 98,
+        lot: 'RC',
+        days: 280,
+        doc: 4,
+        supplier: 'Distribuidora PetFood S.A.C.',
+      },
+    },
+    mimaskot: {
+      name: 'Mimaskot Gatos Adultos 1 kg',
+      category: 'FOOD',
+      baseUnit: 'UNIT',
+      minStock: 6,
+      presentations: [{ name: 'Bolsa 1 kg', factor: 1, price: 21 }],
+      restock: {
+        qty: 20,
+        cost: 14,
+        lot: 'MK',
+        days: 260,
+        doc: 4,
+        supplier: 'Distribuidora PetFood S.A.C.',
+      },
+    },
+    churu: {
+      name: 'Churu gato atún x 4',
+      category: 'FOOD',
+      baseUnit: 'UNIT',
+      minStock: 10,
+      presentations: [{ name: 'Paquete x 4', factor: 1, price: 14 }],
+      restock: {
+        qty: 40,
+        cost: 8,
+        lot: 'CU',
+        days: 360,
+        doc: 4,
+        supplier: 'Distribuidora PetFood S.A.C.',
+      },
+    },
+    arena: {
+      name: 'Arena aglomerante para gato 10 kg',
+      category: 'HYGIENE',
+      baseUnit: 'UNIT',
+      minStock: 4,
+      tracksExpiry: false,
+      presentations: [{ name: 'Bolsa 10 kg', factor: 1, price: 39 }],
+      restock: {
+        qty: 15,
+        cost: 24,
+        doc: 4,
+        supplier: 'Distribuidora PetFood S.A.C.',
+      },
+    },
+    toallitas: {
+      name: 'Toallitas húmedas para mascotas x 100',
+      category: 'HYGIENE',
+      baseUnit: 'UNIT',
+      minStock: 5,
+      presentations: [{ name: 'Paquete x 100', factor: 1, price: 18 }],
+      restock: {
+        qty: 20,
+        cost: 10,
+        lot: 'TH',
+        days: 700,
+        doc: 4,
+        supplier: 'Distribuidora PetFood S.A.C.',
+      },
+    },
+    epiotic: {
+      name: 'Limpiador de oídos Epi-Otic 125 ml',
+      category: 'HYGIENE',
+      baseUnit: 'UNIT',
+      minStock: 3,
+      presentations: [{ name: 'Frasco 125 ml', factor: 1, price: 59 }],
+      restock: { qty: 8, cost: 36, lot: 'EO', days: 600, doc: 2 },
+    },
+    pechera: {
+      name: 'Pechera acolchada talla M',
+      category: 'ACCESSORY',
+      baseUnit: 'UNIT',
+      minStock: 2,
+      presentations: [{ name: 'Unidad', factor: 1, price: 49 }],
+      restock: { qty: 8, cost: 22, doc: 5, supplier: 'Accesorios Lima S.A.C.' },
+    },
+    plato: {
+      name: 'Plato de acero inoxidable 750 ml',
+      category: 'ACCESSORY',
+      baseUnit: 'UNIT',
+      minStock: 3,
+      presentations: [{ name: 'Unidad', factor: 1, price: 25 }],
+      restock: {
+        qty: 12,
+        cost: 10,
+        doc: 5,
+        supplier: 'Accesorios Lima S.A.C.',
+      },
+    },
+    transportadora: {
+      name: 'Transportadora para gato o perro pequeño',
+      category: 'ACCESSORY',
+      baseUnit: 'UNIT',
+      minStock: 1,
+      presentations: [{ name: 'Unidad', factor: 1, price: 120 }],
+      restock: { qty: 3, cost: 68, doc: 5, supplier: 'Accesorios Lima S.A.C.' },
+    },
+    isabelinoS: {
+      name: 'Collar isabelino talla S',
+      category: 'ACCESSORY',
+      baseUnit: 'UNIT',
+      minStock: 3,
+      presentations: [{ name: 'Unidad', factor: 1, price: 20 }],
+      restock: { qty: 6, cost: 7, doc: 5, supplier: 'Accesorios Lima S.A.C.' },
+    },
+    rascador: {
+      name: 'Rascador para gato 60 cm',
+      category: 'ACCESSORY',
+      baseUnit: 'UNIT',
+      minStock: 1,
+      presentations: [{ name: 'Unidad', factor: 1, price: 95 }],
+      restock: { qty: 3, cost: 52, doc: 5, supplier: 'Accesorios Lima S.A.C.' },
+    },
   };
   const purchases = async (offset, factor = 1) => {
     const n = (q) => Math.max(1, Math.round(q * factor));
@@ -1963,7 +2439,7 @@ async function main() {
       quantity: n(60),
       lot: `AP-${7700 - offset}`,
       expiresAt: day(420),
-      cost: 55,
+      cost: 105,
       document: `F001-${1201 - offset * 10}`,
       supplier: 'Agrovet del Centro E.I.R.L.',
     });
@@ -1972,7 +2448,7 @@ async function main() {
       quantity: n(40),
       lot: `PG-${500 - offset}`,
       expiresAt: day(380),
-      cost: 22,
+      cost: 27,
       document: `F001-${1201 - offset * 10}`,
       supplier: 'Agrovet del Centro E.I.R.L.',
     });
@@ -1981,7 +2457,7 @@ async function main() {
       quantity: n(8),
       lot: `DP-${110 - offset}`,
       expiresAt: day(500),
-      cost: 70,
+      cost: 85,
       document: `F001-${1201 - offset * 10}`,
     });
     await buy('amoxicilina', CATALOG.amoxicilina, {
@@ -2029,7 +2505,7 @@ async function main() {
       quantity: n(30),
       lot: `AB-${5530 - offset}`,
       expiresAt: day(240),
-      cost: 58,
+      cost: 82,
       document: `F001-${1204 - offset * 10}`,
       supplier: 'Distribuidora PetFood S.A.C.',
     });
@@ -2038,7 +2514,7 @@ async function main() {
       quantity: n(20),
       lot: `AG-${880 - offset}`,
       expiresAt: day(260),
-      cost: 33,
+      cost: 48,
       document: `F001-${1204 - offset * 10}`,
       supplier: 'Distribuidora PetFood S.A.C.',
     });
@@ -2068,13 +2544,27 @@ async function main() {
     });
     await buy('snack', CATALOG.snack, {
       factor: 1,
-      quantity: n(150),
+      quantity: n(60),
       lot: `SN-${45 - offset}`,
       expiresAt: day(200),
-      cost: 2.5,
+      cost: 15,
       document: `F001-${1204 - offset * 10}`,
       supplier: 'Distribuidora PetFood S.A.C.',
     });
+    // El resto del catálogo: una factura por proveedor (serie F002)
+    for (const [key, item] of Object.entries(CATALOG)) {
+      const r = item.restock;
+      if (!r) continue;
+      await buy(key, item, {
+        factor: r.factor ?? 1,
+        quantity: n(r.qty),
+        lot: r.lot ? `${r.lot}-${Math.abs(offset) % 1000}` : null,
+        expiresAt: r.days ? day(r.days) : null,
+        cost: r.cost,
+        document: `F002-${3000 - offset * 10 + r.doc}`,
+        supplier: r.supplier,
+      });
+    }
   };
   let block = await snapshot();
   await purchases(-DAYS - 2);
@@ -2165,6 +2655,60 @@ async function main() {
     [clinicId, day(-6)],
   );
 
+  // Lo que más se vende en el mostrador (alimento y antipulgas se repiten: se venden más)
+  const COUNTER_ITEMS = [
+    'alimento',
+    'alimento',
+    'alimentoGato',
+    'ricocan',
+    'mimaskot',
+    'snack',
+    'churu',
+    'hillsAd',
+    'antipulgas',
+    'antipulgas',
+    'nexgard',
+    'simparica',
+    'pipeta',
+    'frontlinePerro',
+    'seresto',
+    'arena',
+    'toallitas',
+    'pechera',
+    'plato',
+    'juguete',
+    'isabelinoS',
+  ];
+  /** Vacuna aplicada: servicio, nombre en el carné y laboratorio */
+  const VACCINES = {
+    sextuple: {
+      service: 'sextuple',
+      name: 'Séxtuple (Vanguard Plus 5/L4)',
+      laboratory: 'Zoetis',
+    },
+    rabia: {
+      service: 'rabia',
+      name: 'Antirrábica (Rabisin)',
+      laboratory: 'Boehringer Ingelheim',
+    },
+    kc: {
+      service: 'kc',
+      name: 'Tos de las perreras (Nobivac KC)',
+      laboratory: 'MSD',
+    },
+    puppy: { service: 'puppy', name: 'Puppy DP (Nobivac)', laboratory: 'MSD' },
+    triple: {
+      service: 'triple',
+      name: 'Triple felina (Felocell 3)',
+      laboratory: 'Zoetis',
+    },
+    felv: {
+      service: 'felv',
+      name: 'Leucemia felina (Purevax FeLV)',
+      laboratory: 'Boehringer Ingelheim',
+    },
+  };
+
   // ── Servicios ──
   step('Servicios y precios');
   const services = {};
@@ -2223,12 +2767,99 @@ async function main() {
         { productId: products.jeringa.id, quantity: 1 },
       ],
     },
+    puppy: {
+      name: 'Vacunación cachorro (Puppy DP)',
+      category: 'VACCINATION',
+      price: 55,
+      durationMin: 15,
+      supplies: [
+        { productId: products.puppyDp.id, quantity: 1 },
+        { productId: products.jeringa.id, quantity: 1 },
+      ],
+    },
+    kc: {
+      name: 'Vacunación tos de las perreras (KC)',
+      category: 'VACCINATION',
+      price: 75,
+      durationMin: 10,
+      supplies: [{ productId: products.kc.id, quantity: 1 }],
+    },
+    felv: {
+      name: 'Vacunación leucemia felina',
+      category: 'VACCINATION',
+      price: 95,
+      durationMin: 15,
+      supplies: [
+        { productId: products.felv.id, quantity: 1 },
+        { productId: products.jeringa.id, quantity: 1 },
+      ],
+    },
     desparasitacion: {
-      name: 'Desparasitación interna',
+      name: 'Desparasitación interna perro',
       category: 'DEWORMING',
       price: 25,
       durationMin: 10,
       supplies: [{ productId: products.desparasitante.id, quantity: 1 }],
+    },
+    desparasitacionGato: {
+      name: 'Desparasitación interna gato',
+      category: 'DEWORMING',
+      price: 28,
+      durationMin: 10,
+      supplies: [{ productId: products.milbemax.id, quantity: 1 }],
+    },
+    pipetaAplicada: {
+      name: 'Desparasitación externa (pipeta aplicada)',
+      category: 'DEWORMING',
+      price: 60,
+      durationMin: 10,
+      supplies: [{ productId: products.frontlinePerro.id, quantity: 1 }],
+    },
+    domicilio: {
+      name: 'Consulta a domicilio',
+      category: 'CONSULTATION',
+      price: 80,
+      durationMin: 60,
+      supplies: [{ productId: products.guantes.id, quantity: 2 }],
+    },
+    dermatologica: {
+      name: 'Consulta dermatológica',
+      category: 'CONSULTATION',
+      price: 70,
+      durationMin: 40,
+      supplies: [{ productId: products.guantes.id, quantity: 2 }],
+    },
+    certificado: {
+      name: 'Certificado de salud para viaje',
+      category: 'OTHER',
+      price: 60,
+      durationMin: 20,
+    },
+    microchip: {
+      name: 'Microchip (implante y registro)',
+      category: 'OTHER',
+      price: 80,
+      durationMin: 15,
+      supplies: [{ productId: products.microchip.id, quantity: 1 }],
+    },
+    inyectable: {
+      name: 'Aplicación de inyectable',
+      category: 'OTHER',
+      price: 15,
+      durationMin: 10,
+      supplies: [{ productId: products.jeringa.id, quantity: 1 }],
+    },
+    curacion: {
+      name: 'Curación de herida',
+      category: 'OTHER',
+      price: 35,
+      durationMin: 20,
+      supplies: [
+        { productId: products.gasa.id, quantity: 4 },
+        { productId: products.alcohol.id, quantity: 20 },
+        { productId: products.venda.id, quantity: 1 },
+        { productId: products.guantes.id, quantity: 2 },
+      ],
     },
     fluidos: {
       name: 'Fluidoterapia subcutánea',
@@ -2266,6 +2897,41 @@ async function main() {
       price: 120,
       durationMin: 30,
     },
+    urianalisis: {
+      name: 'Urianálisis completo',
+      category: 'LAB',
+      price: 35,
+      durationMin: 10,
+    },
+    parvo: {
+      name: 'Test rápido parvovirus y coronavirus',
+      category: 'LAB',
+      price: 60,
+      durationMin: 15,
+      supplies: [{ productId: products.testParvo.id, quantity: 1 }],
+    },
+    vifVilef: {
+      name: 'Test rápido VIF/ViLeF (sida y leucemia felina)',
+      category: 'LAB',
+      price: 85,
+      durationMin: 15,
+      supplies: [
+        { productId: products.testFelino.id, quantity: 1 },
+        { productId: products.jeringa.id, quantity: 1 },
+      ],
+    },
+    raspado: {
+      name: 'Raspado de piel',
+      category: 'LAB',
+      price: 35,
+      durationMin: 15,
+    },
+    radiografia: {
+      name: 'Radiografía (2 placas)',
+      category: 'LAB',
+      price: 110,
+      durationMin: 20,
+    },
     castracion: {
       name: 'Castración canina',
       category: 'SURGERY',
@@ -2275,6 +2941,52 @@ async function main() {
         { productId: products.suero.id, quantity: 500 },
         { productId: products.jeringa.id, quantity: 3 },
         { productId: products.guantes.id, quantity: 6 },
+      ],
+    },
+    esterilizacion: {
+      name: 'Esterilización canina (OVH)',
+      category: 'SURGERY',
+      price: 450,
+      durationMin: 120,
+      supplies: [
+        { productId: products.suero.id, quantity: 500 },
+        { productId: products.cateter.id, quantity: 1 },
+        { productId: products.sutura.id, quantity: 2 },
+        { productId: products.jeringa.id, quantity: 3 },
+        { productId: products.guantes.id, quantity: 6 },
+      ],
+    },
+    castracionGato: {
+      name: 'Castración felina',
+      category: 'SURGERY',
+      price: 180,
+      durationMin: 45,
+      supplies: [
+        { productId: products.jeringa.id, quantity: 2 },
+        { productId: products.guantes.id, quantity: 4 },
+      ],
+    },
+    esterilizacionGata: {
+      name: 'Esterilización felina (OVH)',
+      category: 'SURGERY',
+      price: 250,
+      durationMin: 60,
+      supplies: [
+        { productId: products.cateter.id, quantity: 1 },
+        { productId: products.sutura.id, quantity: 1 },
+        { productId: products.jeringa.id, quantity: 2 },
+        { productId: products.guantes.id, quantity: 4 },
+      ],
+    },
+    sutura: {
+      name: 'Sutura de herida',
+      category: 'SURGERY',
+      price: 120,
+      durationMin: 40,
+      supplies: [
+        { productId: products.sutura.id, quantity: 1 },
+        { productId: products.gasa.id, quantity: 6 },
+        { productId: products.guantes.id, quantity: 4 },
       ],
     },
     profilaxis: {
@@ -2333,6 +3045,35 @@ async function main() {
       name: 'Limpieza de oídos',
       category: 'GROOMING',
       price: 12,
+      durationMin: 10,
+    },
+    banoAntipulgas: {
+      name: 'Baño antipulgas',
+      category: 'GROOMING',
+      price: 45,
+      durationMin: 60,
+      supplies: [{ productId: products.champuNormal.id, quantity: 60 }],
+      sizePrices: [
+        { size: 'MEDIUM', price: 55 },
+        { size: 'LARGE', price: 70 },
+        { size: 'GIANT', price: 90 },
+      ],
+    },
+    deslanado: {
+      name: 'Deslanado',
+      category: 'GROOMING',
+      price: 50,
+      durationMin: 90,
+      sizePrices: [
+        { size: 'MEDIUM', price: 65 },
+        { size: 'LARGE', price: 85 },
+        { size: 'GIANT', price: 110 },
+      ],
+    },
+    glandulas: {
+      name: 'Vaciado de glándulas perianales',
+      category: 'GROOMING',
+      price: 15,
       durationMin: 10,
     },
     hospitalizacion: {
@@ -2562,7 +3303,9 @@ async function main() {
       pick(
         CASES.filter(
           (x) =>
-            !(x.vaccine || x.deworm) || ['DOG', 'CAT'].includes(pet.species),
+            (!(x.vaccine || x.deworm) ||
+              ['DOG', 'CAT'].includes(pet.species)) &&
+            (!x.dogOnly || pet.species === 'DOG'),
         ),
       );
     const doctor = pick(vets);
@@ -2613,18 +3356,34 @@ async function main() {
       notes: c.plan,
     });
     const items = [];
-    if (c.vaccine) {
-      items.push({
-        careServiceId:
-          pet.species === 'CAT'
-            ? services.triple
-            : chance(0.5)
-              ? services.sextuple
-              : services.rabia,
-        quantity: 1,
-      });
+    // Vacuna: cuál se aplica (el carné lleva su nombre y laboratorio)
+    const shot = !c.vaccine
+      ? null
+      : pet.species === 'CAT'
+        ? pick([
+            VACCINES.triple,
+            VACCINES.triple,
+            VACCINES.triple,
+            VACCINES.felv,
+          ])
+        : pick([
+            VACCINES.sextuple,
+            VACCINES.sextuple,
+            VACCINES.rabia,
+            VACCINES.rabia,
+            VACCINES.kc,
+            VACCINES.puppy,
+          ]);
+    const dewormService =
+      pet.species === 'CAT'
+        ? services.desparasitacionGato
+        : services.desparasitacion;
+    if (shot) {
+      items.push({ careServiceId: services[shot.service], quantity: 1 });
     } else if (c.deworm) {
-      items.push({ careServiceId: services.desparasitacion, quantity: 1 });
+      items.push({ careServiceId: dewormService, quantity: 1 });
+    } else if (c.service) {
+      items.push({ careServiceId: services[c.service], quantity: 1 });
     } else {
       items.push({
         careServiceId:
@@ -2637,6 +3396,8 @@ async function main() {
       });
     }
     if (c.fluids) items.push({ careServiceId: services.fluidos, quantity: 1 });
+    for (const key of c.extra ?? [])
+      items.push({ careServiceId: services[key], quantity: 1 });
     if (c.antipulgas)
       items.push({
         productId:
@@ -2678,27 +3439,25 @@ async function main() {
       }),
     );
     if (c.lab) await labWork(doctor, visit.id);
-    if (c.vaccine)
+    // Como «Aplicar»: con su servicio queda unida al cobro y lleva el lote que salió del stock
+    if (shot)
       await call(doctor.cookie, 'POST', '/immunizations', {
         petId: pet.id,
         visitId: visit.id,
         kind: 'VACCINE',
-        name:
-          pet.species === 'CAT'
-            ? 'Triple felina'
-            : items[0].careServiceId === services.rabia
-              ? 'Antirrábica'
-              : 'Séxtuple',
-        laboratory: pick(['Zoetis', 'MSD', 'Boehringer']),
-        batchNumber: pick(['VS-2611', 'TF-0931', 'AR-301']),
-        nextDueAt: day(365),
+        careServiceId: services[shot.service],
+        name: shot.name,
+        laboratory: shot.laboratory,
+        nextDueAt: day(shot.service === 'puppy' ? 21 : 365),
       });
     if (c.deworm)
       await call(doctor.cookie, 'POST', '/immunizations', {
         petId: pet.id,
         visitId: visit.id,
         kind: 'DEWORMING_INTERNAL',
-        name: 'Desparasitante interno',
+        careServiceId: dewormService,
+        name: pet.species === 'CAT' ? 'Milbemax gato' : 'Drontal Plus',
+        laboratory: 'Elanco',
         nextDueAt: day(90),
       });
     if (c.antipulgas)
@@ -2706,8 +3465,7 @@ async function main() {
         petId: pet.id,
         visitId: visit.id,
         kind: 'DEWORMING_EXTERNAL',
-        name:
-          pet.species === 'CAT' ? 'Pipeta antipulgas' : 'Antipulgas masticable',
+        name: pet.species === 'CAT' ? 'Frontline Plus gato' : 'Bravecto',
         nextDueAt: day(pet.species === 'CAT' ? 30 : 90),
       });
     if (c.rx)
@@ -2928,22 +3686,12 @@ async function main() {
     }
     // Ventas de mostrador
     for (let i = 0; i < between(0, 2); i++) {
-      const item = pick([
-        'alimento',
-        'alimentoGato',
-        'snack',
-        'antipulgas',
-        'pipeta',
-      ]);
+      const item = pick(COUNTER_ITEMS);
       const method = payMethod();
-      const price = {
-        alimento: 89,
-        alimentoGato: 52,
-        snack: 6,
-        antipulgas: 85,
-        pipeta: 38,
-      }[item];
-      const qty = item === 'snack' ? between(2, 5) : 1;
+      const price = CATALOG[item].presentations.at(-1).price;
+      const qty = ['snack', 'churu', 'hillsAd', 'mimaskot'].includes(item)
+        ? between(1, 3)
+        : 1;
       await call(cashier.cookie, 'POST', '/cash/counter-sales', {
         requestKey: randomUUID(),
         items: [
@@ -3385,7 +4133,13 @@ async function main() {
         quantity: 1,
       },
     ],
-    payments: [{ method: 'PLIN', amount: 89, operationCode: '7731042' }],
+    payments: [
+      {
+        method: 'PLIN',
+        amount: CATALOG.alimento.presentations.at(-1).price,
+        operationCode: '7731042',
+      },
+    ],
     document: 'BOLETA',
   });
   await call(cashier.cookie, 'POST', '/cash/expenses', {
