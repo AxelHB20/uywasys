@@ -206,6 +206,56 @@ describe('Grooming (e2e)', () => {
     });
   });
 
+  it('corregir el tamaño cambia el precio de lo que no se pagó (recepción o administrador)', async () => {
+    const size = (body: object, key = 'reception') =>
+      http()
+        .patch(`/api/grooming/${ids.session}/size`)
+        .set('Cookie', cookies[key])
+        .send(body);
+    await size({ size: 'LARGE' }, 'groomer').expect(403);
+    await size({ size: 'ENORME' }).expect(400);
+
+    const large = await size({ size: 'LARGE' }).expect(200);
+    expect(large.body.size).toBe('LARGE');
+    expect(
+      large.body.services.map((s: { description: string; total: number }) => [
+        s.description,
+        s.total,
+      ]),
+    ).toEqual([
+      ['Baño completo (grande)', 70],
+      ['Corte de uñas', 15],
+      ['Baño completo (grande)', 70],
+    ]);
+    expect(large.body.total).toBe(155);
+    const log = await prisma.auditLog.findFirst({
+      where: { action: 'grooming.size', entityId: String(ids.session) },
+    });
+    expect(log?.data).toMatchObject({ from: 'MEDIUM', to: 'LARGE' });
+
+    // Con un pago hecho ya no se cambia aquí
+    const bath = await prisma.charge.findFirstOrThrow({
+      where: {
+        visitId: large.body.visitId,
+        description: 'Baño completo (grande)',
+      },
+    });
+    await prisma.charge.update({
+      where: { id: bath.id },
+      data: { paidAmount: 10 },
+    });
+    const blocked = await size({ size: 'MEDIUM' }).expect(409);
+    expect(blocked.body.message).toContain('ya tiene un pago');
+    await prisma.charge.update({
+      where: { id: bath.id },
+      data: { paidAmount: 0 },
+    });
+
+    // Vuelve a mediano para las pruebas siguientes
+    const back = await size({ size: 'MEDIUM' }).expect(200);
+    expect(back.body.total).toBe(125);
+  });
+
   it('el tablero avanza, salta pasos y vuelve solo uno atrás', async () => {
     const move = (status: string, key = 'groomer') =>
       http()

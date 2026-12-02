@@ -4,6 +4,34 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Grooming: cliente nuevo sin salir, tamaño sin trampa y detalle más ágil (2 dic)
+- **Cliente nuevo sin salir de la pantalla** (ingreso a Grooming, Agregar a la cola, Nueva cita, Presupuestos): «No encontramos a…» trae la pista «Busca por nombre, celular o DNI completo» y **Registrar cliente nuevo**:
+  - **Dueño:** documento obligatorio con su tipo (DNI, CE, RUC, Pasaporte o «Sin documento»), nombres y celular.
+  - **Mascota:** nombre, especie, raza y peso.
+  - Lo buscado pasa al documento, al celular o al nombre.
+  - Con un DNI o RUC completo, avisa si ya es cliente (**Buscarlo**) o llena el nombre.
+  - **Consentimiento:** una línea junto a «Guardar» («Al guardar confirmas que el cliente autorizó…», con **Ver texto**).
+  - Al guardar, la mascota queda elegida.
+  - El groomer no registra clientes (como en el servidor): ve «Pide a recepción que registre al cliente».
+  - No aparece en el libro de psicotrópicos.
+  - La cola ya no salta a Nuevo cliente.
+- **Tamaño sin marcar por defecto:**
+  - Antes salía «Pequeño» aunque no hubiera dato.
+  - Ahora se marca por el peso o por el último grooming y dice por qué («Por su peso: 28 kg», «Como su último grooming (15/11)»).
+  - Sin dato, los precios salen como «—» y no se registra sin elegir el tamaño.
+- **Cambiar tamaño** en el detalle (administrador y recepción), mientras la mascota no se entregó:
+  - Los servicios de grooming toman el precio del tamaño correcto y conservan su descuento.
+  - Si alguno ya tiene un pago, no cambia nada («corrígelo en Caja»).
+  - Queda en Actividad.
+  - Backend: `PATCH /grooming/:id/size`.
+- **Detalle de la tarjeta:**
+  - Más compacto en laptop y tablet acostada.
+  - El siguiente paso es el botón principal («Pasar a Baño ›»); los saltos van en «O saltar a:».
+  - «Agregar» ahora dice «Agregar movilidad».
+- **Ingreso en tablet de pie y celular:** barra fija abajo con el total y «Registrar ingreso».
+- **Tablero en celular:** el resumen va en una sola fila.
+- Contraste del texto de los tamaños («hasta 10 kg»).
+
 ### Demo: inventario y servicios como una clínica real de Lima (30 nov)
 - **Inventario: 61 productos** (antes 23) con marcas que se venden en Perú:
   - **Vacunas:** Vanguard Plus 5/L4, Rabisin, Felocell 3, Nobivac Puppy DP y KC, Purevax FeLV.

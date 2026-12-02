@@ -40,6 +40,10 @@ import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { ModalComponent } from '../../shared/ui/modal/modal.component';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { apiErrorDetails, apiErrorMessage } from '../../shared/utils/validators';
+import {
+  QuickClientComponent,
+  QuickClientResult,
+} from '../../shared/ui/quick-client/quick-client.component';
 import { MarkTextComponent } from '../../shared/ui/mark-text/mark-text.component';
 import {
   TransportFieldsComponent,
@@ -113,6 +117,7 @@ export const COLUMNS: {
     QueueCardComponent,
     MarkTextComponent,
     TransportFieldsComponent,
+    QuickClientComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './queue.page.html',
@@ -547,12 +552,39 @@ export class QueuePage {
     this.addForm.controls.reason.markAsDirty();
   }
 
-  /** "Registrar cliente nuevo" con lo que se escribió: números al DNI o al celular, letras al nombre */
-  protected readonly newClientQuery = computed(() => {
-    const q = (this.searchValue() ?? '').trim();
-    return q ? { buscar: q } : {};
-  });
-  private readonly searchValue = toSignal(this.search.valueChanges, { initialValue: '' });
+  /** "Registrar cliente nuevo" sin salir: lo escrito pasa al documento, al celular o al nombre */
+  protected readonly quickOpen = signal(false);
+
+  protected onQuickCreated({ client, petId }: QuickClientResult): void {
+    this.quickOpen.set(false);
+    const pet = client.pets.find((p) => p.id === petId);
+    if (!pet) return;
+    const badge: PetBadge = {
+      id: pet.id,
+      number: pet.number,
+      name: pet.name,
+      species: pet.species,
+      sex: pet.sex,
+      breed: pet.breed,
+      birthDate: pet.birthDate,
+      aggressive: false,
+      aggressiveNote: null,
+      hasAllergies: false,
+      active: true,
+    };
+    const summary: ClientSummary = {
+      id: client.id,
+      number: client.number,
+      lastVisit: null,
+      docType: client.docType,
+      docNumber: client.docNumber,
+      name: client.name,
+      phone: client.phone,
+      active: true,
+      pets: [badge],
+    };
+    this.pick(summary, badge);
+  }
 
   protected activePets(client: ClientSummary): PetBadge[] {
     return client.pets.filter((p) => p.active);

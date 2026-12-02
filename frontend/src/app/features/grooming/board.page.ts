@@ -27,7 +27,10 @@ import {
   Groomer,
   GroomingCard,
   GroomingDetail,
+  PET_SIZE_HINTS,
   PET_SIZE_LABELS,
+  PET_SIZES,
+  PetSize,
   TRANSPORT_LABELS,
   canMove,
   checklistFlags,
@@ -283,6 +286,49 @@ export class GroomingBoardPage {
     });
   }
 
+  // ── Tamaño mal marcado al ingresar: se corrige y cambia el precio de lo no pagado ──
+  protected readonly sizes = PET_SIZES;
+  protected readonly sizeHints = PET_SIZE_HINTS;
+  protected readonly editingSize = signal(false);
+  protected readonly sizeChoice = signal<PetSize | null>(null);
+  protected readonly sizeSaving = signal(false);
+
+  protected startSize(c: GroomingCard): void {
+    this.sizeChoice.set(c.size);
+    this.editingSize.set(true);
+  }
+
+  protected saveSize(c: GroomingCard): void {
+    const size = this.sizeChoice();
+    if (!size || this.sizeSaving()) return;
+    if (size === c.size) {
+      this.editingSize.set(false);
+      return;
+    }
+    this.sizeSaving.set(true);
+    this.api.changeSize(c.id, size).subscribe({
+      next: (updated) => {
+        this.sizeSaving.set(false);
+        this.editingSize.set(false);
+        this.detail.set(updated);
+        this.patch(updated);
+        this.toast.success(
+          `Tamaño ${PET_SIZE_LABELS[size].toLowerCase()}: el total ahora es ${money(updated.total)}.`,
+        );
+      },
+      error: (error: unknown) => {
+        this.sizeSaving.set(false);
+        this.toast.error(apiErrorMessage(error));
+      },
+    });
+  }
+
+  /** Otros pasos posibles además del siguiente (saltar uno) */
+  protected otherSteps(c: GroomingCard): BoardStatus[] {
+    const next = this.nextStatus(c);
+    return this.statuses.filter((s) => s !== c.status && s !== next && this.canMoveTo(c, s));
+  }
+
   // ── Entrega ──
   protected readonly delivering = signal<GroomingCard | null>(null);
   protected readonly pickups = signal<Pickup[]>([]);
@@ -446,6 +492,7 @@ export class GroomingBoardPage {
     this.selectedId.set(card.id);
     this.detail.set(null);
     this.editingMove.set(false);
+    this.editingSize.set(false);
     this.groomerControl.setValue(card.groomer?.id ?? null, { emitEvent: false });
     this.api.get(card.id).subscribe({
       next: (d) => this.detail.set(d),

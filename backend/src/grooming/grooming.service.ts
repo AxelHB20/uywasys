@@ -12,7 +12,8 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { GroomingStatus } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { OPEN_STATUSES } from '../queue/queue.service.js';
-import { ChargesService } from '../visits/charges.service.js';
+import { lineAmounts } from '../common/money/igv.js';
+import { ChargesService, SIZE_LABELS } from '../visits/charges.service.js';
 import type { CreateChargesDto } from '../visits/dto/charge.dto.js';
 import { TransportService } from '../visits/transport.service.js';
 import { VisitsService } from '../visits/visits.service.js';
@@ -23,6 +24,7 @@ import type {
   CheckInDto,
   DeliverDto,
   MoveDto,
+  SizeDto,
   TransportDto,
 } from './dto/grooming.dto.js';
 import {
@@ -343,6 +345,114 @@ export class GroomingService {
       ip,
       data: { transport, price: dto.transportPrice ?? null },
     });
+    return this.get(actor.clinicId, id);
+  }
+
+  /**
+   * Corrige el tamaño después del ingreso (se marcó mal): los servicios de grooming sin pagar toman
+   * el precio del tamaño nuevo, con su descuento. Si alguno ya tiene un pago, no se cambia nada.
+   */
+  async changeSize(
+    actor: AuthUser,
+    id: number,
+    dto: SizeDto,
+    ip?: string,
+  ): Promise<GroomingDetail> {
+    const changed = await this.prisma.$transaction(async (tx) => {
+      const row = await this.lockActive(tx, actor.clinicId, id);
+      const session = await tx.groomingSession.findUniqueOrThrow({
+        where: { id },
+        select: { size: true },
+      });
+      if (session.size === dto.size) return null;
+      const charges = await tx.charge.findMany({
+        where: {
+          clinicId: actor.clinicId,
+          visitId: row.visit_id,
+          status: { not: 'VOID' },
+          careService: { category: 'GROOMING' },
+        },
+        select: {
+          id: true,
+          status: true,
+          paidAmount: true,
+          quantity: true,
+          unitPrice: true,
+          discount: true,
+          igvAffectation: true,
+          description: true,
+          careService: {
+            select: {
+              name: true,
+              price: true,
+              sizePrices: {
+                where: { size: dto.size },
+                select: { price: true },
+              },
+            },
+          },
+        },
+        orderBy: { id: 'asc' },
+      });
+      const paid = charges.find(
+        (c) => c.status !== 'PENDING' || Number(c.paidAmount) > 0,
+      );
+      if (paid)
+        throw new ConflictException(
+          `${paid.description} ya tiene un pago: el tamaño ya no se cambia aquí (corrígelo en Caja)`,
+        );
+      const lines: { description: string; was: number; now: number }[] = [];
+      for (const c of charges) {
+        const service = c.careService!;
+        const sizePrice = service.sizePrices[0]?.price;
+        const unitPrice = sizePrice ?? service.price;
+        const description = (
+          sizePrice !== undefined
+            ? `${service.name} (${SIZE_LABELS[dto.size]})`
+            : service.name
+        ).slice(0, 200);
+        if (Number(c.discount) > Number(unitPrice) * Number(c.quantity))
+          throw new BadRequestException(
+            `El descuento de ${c.description} es mayor que el precio de ${description}: quítalo en Caja antes de cambiar el tamaño`,
+          );
+        const amounts = lineAmounts({
+          quantity: c.quantity,
+          unitPrice,
+          discount: c.discount,
+          affectation: c.igvAffectation,
+        });
+        await tx.charge.update({
+          where: { id: c.id },
+          data: {
+            description,
+            unitPrice,
+            taxableAmount: amounts.taxable,
+            igvAmount: amounts.igv,
+            total: amounts.total,
+          },
+        });
+        lines.push({
+          description,
+          was: Number(c.unitPrice),
+          now: Number(unitPrice),
+        });
+      }
+      await tx.groomingSession.update({
+        where: { id },
+        data: { size: dto.size },
+      });
+      return { from: session.size, lines };
+    });
+    if (changed)
+      await this.audit.log({
+        clinicId: actor.clinicId,
+        userId: actor.id,
+        action: 'grooming.size',
+        entity: 'grooming',
+        entityId: id,
+        ip,
+        data: { from: changed.from, to: dto.size, servicios: changed.lines },
+      });
     return this.get(actor.clinicId, id);
   }
 

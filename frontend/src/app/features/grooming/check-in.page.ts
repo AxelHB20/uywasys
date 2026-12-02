@@ -33,7 +33,7 @@ import { ImmunizationCard } from '../../core/services/medical.models';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { PetPickerComponent, PickedPet } from '../../shared/ui/pet-picker/pet-picker.component';
 import { ToastService } from '../../shared/ui/toast/toast.service';
-import { limaToday } from '../../shared/utils/dates';
+import { formatDate, limaToday } from '../../shared/utils/dates';
 import { SPECIES_ICONS } from '../../shared/utils/records';
 import { money } from '../../shared/utils/stock';
 import { loaded } from '../../shared/utils/resource';
@@ -72,7 +72,7 @@ const FLAGS = [
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="mx-auto max-w-6xl space-y-5">
+    <section class="mx-auto max-w-6xl space-y-5 pb-28 lg:pb-0">
       <app-back-link fallback="/grooming" fallbackLabel="Tablero de grooming" />
       <header class="flex flex-col gap-1">
         <h1 class="font-display text-2xl font-semibold text-slate-900">Nuevo ingreso a grooming</h1>
@@ -151,14 +151,21 @@ const FLAGS = [
                 </div>
               }
             } @else {
-              <app-pet-picker inputId="gr-pet" [invalid]="petMissing()" (picked)="pick($event)" />
+              <app-pet-picker
+                inputId="gr-pet"
+                [allowCreate]="true"
+                [invalid]="petMissing()"
+                (picked)="pick($event)"
+              />
               @if (petMissing()) {
                 <p class="field-error">Elige la mascota</p>
               }
             }
 
             <div class="mt-5">
-              <span id="gr-size" class="field-label">Tamaño</span>
+              <span id="gr-size" class="field-label"
+                >Tamaño <span class="text-rose-600" aria-hidden="true">*</span></span
+              >
               <div
                 class="mt-1.5 grid grid-cols-2 gap-2 sm:grid-cols-4"
                 role="radiogroup"
@@ -176,12 +183,12 @@ const FLAGS = [
                         ? 'bg-anil-50 ring-2 ring-anil-600'
                         : 'bg-white ring-slate-200 hover:bg-slate-50 hover:ring-slate-300'
                     "
-                    (click)="form.controls.size.setValue(s)"
+                    (click)="chooseSize(s)"
                   >
                     <span class="block text-sm font-semibold text-slate-900">{{
                       sizeLabels[s]
                     }}</span>
-                    <span class="block text-xs text-slate-500">{{ sizeHints[s] }}</span>
+                    <span class="block text-xs text-slate-600">{{ sizeHints[s] }}</span>
                     @if (size() === s) {
                       <app-icon
                         name="check"
@@ -191,6 +198,18 @@ const FLAGS = [
                   </button>
                 }
               </div>
+              @if (sizeMissing()) {
+                <p class="field-error">Elige el tamaño: de eso depende el precio</p>
+              } @else if (sizeReason(); as why) {
+                <p class="mt-2 flex items-center gap-1.5 text-sm text-slate-700" aria-live="polite">
+                  <app-icon name="info" class="size-4 shrink-0 text-anil-700" />
+                  {{ why }}
+                </p>
+              } @else if (!size()) {
+                <p class="field-hint">
+                  Al elegir la mascota se marca solo por su peso o por su último grooming.
+                </p>
+              }
             </div>
           </fieldset>
 
@@ -225,8 +244,12 @@ const FLAGS = [
                 >.
               </p>
             } @else {
-              <p class="-mt-2 mb-3 text-xs text-slate-500">
-                Precios para tamaño {{ sizeLabels[size()].toLowerCase() }}.
+              <p class="-mt-2 mb-3 text-xs text-slate-600">
+                @if (size(); as s) {
+                  Precios para tamaño {{ sizeLabels[s].toLowerCase() }}.
+                } @else {
+                  Elige el tamaño para ver los precios.
+                }
               </p>
               <div class="grid gap-2 sm:grid-cols-2" role="group" aria-label="Servicios">
                 @for (s of services(); track s.id) {
@@ -259,9 +282,11 @@ const FLAGS = [
                     <span class="min-w-0 flex-1 text-sm font-medium text-slate-900">{{
                       s.name
                     }}</span>
-                    <span class="text-sm font-semibold text-slate-900 tabular-nums">{{
-                      money(price(s))
-                    }}</span>
+                    <span
+                      class="text-sm font-semibold tabular-nums"
+                      [class]="size() ? 'text-slate-900' : 'text-slate-500'"
+                      >{{ size() ? money(price(s)) : '—' }}</span
+                    >
                   </button>
                 }
               </div>
@@ -402,7 +427,10 @@ const FLAGS = [
         </div>
 
         <!-- Resumen -->
-        <aside class="card overflow-hidden lg:sticky lg:top-4" aria-labelledby="gr-summary">
+        <aside
+          class="card hidden overflow-hidden lg:sticky lg:top-4 lg:block"
+          aria-labelledby="gr-summary"
+        >
           <div class="border-b border-slate-100 bg-slate-50/70 px-5 py-3.5">
             <h2 id="gr-summary" class="text-sm font-semibold text-slate-900">
               Resumen del ingreso
@@ -420,7 +448,7 @@ const FLAGS = [
                 <div class="min-w-0">
                   <p class="truncate font-semibold text-slate-900">{{ p.pet.name }}</p>
                   <p class="truncate text-xs text-slate-500">
-                    {{ sizeLabels[size()] }} · {{ p.pet.client.name }}
+                    {{ size() ? sizeLabels[size()!] + ' · ' : '' }}{{ p.pet.client.name }}
                   </p>
                 </div>
               </div>
@@ -501,6 +529,33 @@ const FLAGS = [
             <a routerLink="/grooming" class="btn btn-ghost mt-2 w-full text-sm">Cancelar</a>
           </div>
         </aside>
+
+        <!-- Tablet de pie y celular: el total y el botón siempre a la vista -->
+        <div
+          class="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_-12px_rgb(23_23_61/0.25)] backdrop-blur sm:px-6 lg:hidden"
+        >
+          <div class="mx-auto flex max-w-3xl items-center gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-xs text-slate-600">
+                @if (pet(); as p) {
+                  {{ p.pet.name }} · {{ chosen().length }}
+                  {{ chosen().length === 1 ? 'servicio' : 'servicios' }}
+                } @else {
+                  Falta elegir la mascota
+                }
+              </p>
+              <p class="font-display text-xl font-semibold text-slate-900 tabular-nums">
+                {{ money(total()) }}
+              </p>
+            </div>
+            <button type="submit" class="btn btn-primary h-12 shrink-0 px-5" [disabled]="saving()">
+              @if (saving()) {
+                <app-icon name="loader" class="size-4 animate-spin" />
+              }
+              Registrar ingreso
+            </button>
+          </div>
+        </div>
       </form>
     </section>
 
@@ -571,7 +626,8 @@ export class GroomingCheckInPage {
   protected readonly fromQueue = computed(() => Boolean(this.cola()));
 
   protected readonly form = new FormGroup({
-    size: new FormControl<PetSize>('SMALL', { nonNullable: true }),
+    // Sin valor hasta elegir la mascota (o tocarlo): un "Pequeño" por defecto cobraba de menos
+    size: new FormControl<PetSize | null>(null, { validators: [Validators.required] }),
     fleas: new FormControl(false, { nonNullable: true }),
     ticks: new FormControl(false, { nonNullable: true }),
     matting: new FormControl(false, { nonNullable: true }),
@@ -584,8 +640,11 @@ export class GroomingCheckInPage {
     move: transportGroup(),
   });
 
-  private readonly sizeValue = signal<PetSize>('SMALL');
+  private readonly sizeValue = signal<PetSize | null>(null);
   protected readonly size = this.sizeValue.asReadonly();
+  /** Por qué se marcó solo ("Por su peso: 28 kg"); se borra si recepción lo cambia */
+  protected readonly sizeReason = signal<string | null>(null);
+  protected readonly sizeMissing = computed(() => this.submitted() && !this.size());
   /** Movilidad con su precio (se suma al total) */
   protected readonly move = toSignal(
     this.form.controls.move.valueChanges.pipe(map(() => transportValue(this.form.controls.move))),
@@ -597,7 +656,8 @@ export class GroomingCheckInPage {
     return (
       this.services()
         .filter((s) => this.chosen().includes(s.id))
-        .reduce((sum, s) => sum + priceForSize(s, size), 0) + (this.move().transportPrice ?? 0)
+        .reduce((sum, s) => sum + (size ? priceForSize(s, size) : 0), 0) +
+      (this.move().transportPrice ?? 0)
     );
   });
   protected readonly chosenServices = computed(() =>
@@ -644,7 +704,13 @@ export class GroomingCheckInPage {
   }
 
   protected price(s: { price: number; sizePrices: { size: PetSize; price: number }[] }): number {
-    return priceForSize(s, this.size());
+    const size = this.size();
+    return size ? priceForSize(s, size) : 0;
+  }
+
+  protected chooseSize(size: PetSize): void {
+    this.form.controls.size.setValue(size);
+    this.sizeReason.set(null);
   }
 
   protected pick(picked: PickedPet | null): void {
@@ -653,6 +719,8 @@ export class GroomingCheckInPage {
 
   protected clearPet(): void {
     this.pet.set(null);
+    this.form.controls.size.setValue(null);
+    this.sizeReason.set(null);
     this.lastInstructions.set(null);
     this.setClientAddress('');
     this.lastTransportPrice.set(null);
@@ -678,6 +746,7 @@ export class GroomingCheckInPage {
     const v = this.form.getRawValue();
     if (
       !p ||
+      !v.size ||
       !this.chosen().length ||
       transportInvalid(this.form.controls.move) ||
       this.form.invalid ||
@@ -733,17 +802,27 @@ export class GroomingCheckInPage {
           next: ({ price }) => this.lastTransportPrice.set(price),
           error: () => this.lastTransportPrice.set(null),
         });
+        // Tamaño por su peso; sin peso no se adivina (se elige a mano)
+        const weight = card.pet.weightKg ? Number(card.pet.weightKg) : null;
         this.form.patchValue({
           aggressive: card.pet.aggressive,
-          size: sizeForWeight(card.pet.weightKg ? Number(card.pet.weightKg) : null),
+          size: weight ? sizeForWeight(weight) : null,
           promisedTime: this.form.controls.promisedTime.value || this.defaultPickup(),
         });
+        this.sizeReason.set(weight ? `Por su peso: ${weight} kg` : null);
         // Lo de la última vez: tamaño e indicaciones
         this.api.forPet(petId).subscribe({
           next: (history) => {
             const last = history.find((h) => h.status === 'DELIVERED') ?? history[0];
             if (!last) return;
+            const byWeight = this.size();
             this.form.controls.size.setValue(last.size);
+            const when = formatDate(last.checkInAt).slice(0, 5);
+            this.sizeReason.set(
+              byWeight === last.size && weight
+                ? `Por su peso: ${weight} kg · igual que su último grooming (${when})`
+                : `Como su último grooming (${when})`,
+            );
             this.lastInstructions.set(last.instructions);
           },
           error: () => undefined,

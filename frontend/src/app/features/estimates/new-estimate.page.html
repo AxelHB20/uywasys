@@ -49,6 +49,7 @@
           } @else {
             <app-pet-picker
               inputId="est-pet"
+              [allowCreate]="true"
               [invalid]="petMissing()"
               (picked)="pet.set($event); petMissing.set(false)"
             />

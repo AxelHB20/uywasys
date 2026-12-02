@@ -228,6 +228,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'queue.transport': 'Cambió la movilidad de una consulta',
   'queue.delivered_home': 'Entregó una mascota en casa',
   'grooming.transport': 'Cambió la movilidad de un grooming',
+  'grooming.size': 'Corrigió el tamaño de un grooming (cambia el precio)',
 };
 
 /** Ícono y color de cada área, para ubicarse rápido en la lista */

@@ -515,6 +515,19 @@ Pedido de la clínica (cargando su inventario por primera vez): llenar productos
   confundía). La línea entra a la cuenta y se cobra en Caja.
 - WhatsApp de "listo" ya dice "En breve salimos a dejarlo(a)" y el total incluye la movilidad.
 
+### Grooming: cliente nuevo sin salir y tamaño sin trampa (2 dic)
+- **Cliente que no está registrado**, en el ingreso, la cola, una cita o un presupuesto:
+  1. Se busca y sale «No encontramos a…».
+  2. **Registrar cliente nuevo** abre una ventana con documento (obligatorio, o «Sin documento»), nombres, celular y la mascota (nombre, especie, raza, peso).
+  3. «Guardar y elegir a …» deja la mascota elegida y se sigue donde se estaba.
+  - Si el documento ya existe, avisa y **Buscarlo** lo busca para elegir su mascota.
+  - Solo administrador, veterinario y recepción registran clientes.
+- **Tamaño:** al elegir la mascota se marca por su peso o por su último grooming, y dice por qué. Sin dato no se marca nada y hay que elegirlo antes de registrar.
+- **Se marcó mal:** en el detalle, **Cambiar tamaño** (administrador y recepción) recalcula los servicios sin pagar. Con un pago hecho no se cambia.
+- **Detalle:** el botón principal es el siguiente paso («Pasar a Corte ›»); «O saltar a:» para saltar uno; «Agregar movilidad».
+- **Tablet de pie y celular:** el total y «Registrar ingreso» quedan fijos abajo.
+- No se agregan servicios desde el detalle (se decidió no hacerlo): si hace falta, «Ver atención» → Servicios y productos.
+
 ### Grooming: tablero más ágil (26 nov)
 - **"Pasar a" salta el paso que no se pidió:** solo baño → de Baño a **Listo**; solo corte/uñas/oídos →
   de En espera a **Corte**. Se decide por el nombre del servicio (con "baño" = Baño; lo demás = Corte;

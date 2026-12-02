@@ -73,6 +73,7 @@ export interface AppointmentDraft {
             } @else {
               <app-pet-picker
                 inputId="appt-pet"
+                [allowCreate]="true"
                 [invalid]="petMissing()"
                 (picked)="pet.set($event); petMissing.set(false)"
               />

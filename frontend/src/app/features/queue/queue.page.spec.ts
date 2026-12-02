@@ -441,7 +441,7 @@ describe('QueuePage (cola de hoy)', () => {
     req.flush(item(5, { pet: { ...item(5).pet, id: 33, name: 'Mía' } }));
   });
 
-  it('sin resultados, "Registrar cliente nuevo" lleva lo escrito', async () => {
+  it('sin resultados, "Registrar cliente nuevo" se abre aquí mismo con lo escrito y deja elegida la mascota', async () => {
     const fixture = render('RECEPTION', []);
     const el: HTMLElement = fixture.nativeElement;
     [...el.querySelectorAll('button')]
@@ -456,7 +456,69 @@ describe('QueuePage (cola de hoy)', () => {
       .expectOne((r) => r.url === '/api/clients')
       .flush({ items: [], total: 0, page: 1, pageSize: 20 });
     fixture.detectChanges();
-    const link = el.querySelector<HTMLAnchorElement>('a[href^="/clientes/nuevo"]')!;
-    expect(link.getAttribute('href')).toBe('/clientes/nuevo?buscar=45677912');
+    expect(el.querySelector('a[href^="/clientes/nuevo"]')).toBeNull();
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Registrar cliente nuevo'))!
+      .click();
+    fixture.detectChanges();
+    const doc = el.querySelector<HTMLInputElement>(
+      'app-quick-client input[formcontrolname="docNumber"]',
+    )!;
+    expect(doc.value).toBe('45677912');
+    // El DNI completo: se revisa si ya es cliente y se busca el nombre
+    await new Promise((r) => setTimeout(r, 350));
+    http.expectOne((r) => r.url.startsWith('/api/clients/lookup')).flush({ client: null });
+    http.match((r) => r.url.startsWith('/api/billing/lookup')).forEach((r) => r.flush(null));
+    const set = (selector: string, value: string) => {
+      const field = el.querySelector<HTMLInputElement>(`app-quick-client ${selector}`)!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    };
+    set('input[formcontrolname="name"]', 'Ana Ruiz Paz');
+    set('input[formcontrolname="phone"]', '987654321');
+    set('[formgroupname="pet"] input[formcontrolname="name"]', 'Mía');
+    fixture.detectChanges();
+    [...el.querySelectorAll<HTMLButtonElement>('app-quick-client [role="radio"]')]
+      .find((b) => b.textContent?.trim() === 'Gato')!
+      .click();
+    fixture.detectChanges();
+    [
+      ...el.querySelectorAll<HTMLButtonElement>('app-quick-client button[type="submit"]'),
+    ][0].click();
+    const req = http.expectOne((r) => r.method === 'POST' && r.url === '/api/clients');
+    expect(req.request.body).toMatchObject({
+      docType: 'DNI',
+      docNumber: '45677912',
+      name: 'Ana Ruiz Paz',
+      phone: '987654321',
+      consent: true,
+      pet: { name: 'Mía', species: 'CAT' },
+    });
+    req.flush({
+      id: 70,
+      number: 70,
+      docType: 'DNI',
+      docNumber: '45677912',
+      name: 'Ana Ruiz Paz',
+      phone: '987654321',
+      pets: [
+        {
+          id: 33,
+          number: 90,
+          name: 'Mía',
+          species: 'CAT',
+          sex: null,
+          breed: null,
+          birthDate: null,
+        },
+      ],
+    });
+    fixture.detectChanges();
+    http
+      .match((r) => r.url.startsWith('/api/clients/70') || r.url.includes('transport-price'))
+      .forEach((r) => r.flush({}));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Mía');
+    expect(el.textContent).toContain('Motivo de la visita');
   });
 });

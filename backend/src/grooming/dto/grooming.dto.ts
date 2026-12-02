@@ -227,6 +227,12 @@ export class TransportDto {
   transportPrice?: number | null;
 }
 
+/** Corregir el tamaño después del ingreso: cambia el precio de los servicios sin pagar */
+export class SizeDto {
+  @IsIn(PET_SIZES, { message: 'Elige el tamaño de la mascota' })
+  size: PetSize;
+}
+
 export class CancelGroomingDto {
   @Transform(trim)
   @IsString({ message: 'Indica el motivo' })

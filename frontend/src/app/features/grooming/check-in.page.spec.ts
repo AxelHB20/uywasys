@@ -107,6 +107,42 @@ describe('GroomingCheckInPage (ingreso)', () => {
     expect(navigate).toHaveBeenCalledWith(['/grooming'], { replaceUrl: true });
   });
 
+  it('sin peso ni grooming anterior no adivina el tamaño: hay que elegirlo antes de registrar', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    TestBed.configureTestingModule({
+      imports: [GroomingCheckInPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(GroomingCheckInPage);
+    fixture.componentRef.setInput('petId', '3');
+    fixture.detectChanges();
+    await Promise.resolve();
+    http.expectOne((r) => r.url === '/api/care-services').flush([bath, nails]);
+    http.expectOne('/api/grooming/groomers').flush([]);
+    await fixture.whenStable();
+    http
+      .expectOne('/api/pets/3/immunization-card')
+      .flush({ ...card, pet: { ...card.pet, weightKg: null } });
+    http.expectOne('/api/clients/9/transport-price').flush({ price: null });
+    http.expectOne('/api/pets/3/grooming').flush([]);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-size][aria-checked="true"]')).toBeNull();
+    expect(el.textContent).toContain('Elige el tamaño para ver los precios');
+    el.querySelector<HTMLElement>('[data-service="11"]')!.click();
+    [...el.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.includes('Registrar ingreso'))!
+      .click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Elige el tamaño: de eso depende el precio');
+    http.expectNone({ method: 'POST', url: '/api/grooming' });
+
+    el.querySelector<HTMLElement>('[data-size="MEDIUM"]')!.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('S/ 45.00');
+  });
+
   it('con recojo, propone la dirección registrada del dueño y se puede cambiar', async () => {
     TestBed.configureTestingModule({
       imports: [GroomingCheckInPage],

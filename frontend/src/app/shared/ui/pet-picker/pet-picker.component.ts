@@ -18,9 +18,11 @@ import {
   startWith,
   switchMap,
 } from 'rxjs';
+import { SessionService } from '../../../core/auth/session.service';
 import {
   ClientSummary,
   DOCUMENT_SHORT,
+  FRONT_DESK_ROLES,
   PetBadge,
   SEX_LABELS,
   SPECIES_LABELS,
@@ -32,6 +34,7 @@ import { petAge } from '../../utils/pet-age';
 import { petCode, SPECIES_ICONS } from '../../utils/records';
 import { IconComponent } from '../icon/icon.component';
 import { MarkTextComponent } from '../mark-text/mark-text.component';
+import { QuickClientComponent, QuickClientResult } from '../quick-client/quick-client.component';
 
 export interface PickedPet {
   petId: number;
@@ -137,7 +140,13 @@ const SHOWN_CLIENTS = 5;
  */
 @Component({
   selector: 'app-pet-picker',
-  imports: [ReactiveFormsModule, IconComponent, MarkTextComponent, PickedPetComponent],
+  imports: [
+    ReactiveFormsModule,
+    IconComponent,
+    MarkTextComponent,
+    PickedPetComponent,
+    QuickClientComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (selected(); as sel) {
@@ -246,17 +255,52 @@ const SHOWN_CLIENTS = 5;
                 </p>
               }
             } @else {
-              <p class="py-2 text-sm text-slate-600">No encontramos a «{{ search.value }}».</p>
+              <div
+                class="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-4 text-center"
+              >
+                <p class="text-sm text-slate-700">No encontramos a «{{ search.value }}».</p>
+                <p class="mt-0.5 text-xs text-slate-600">
+                  Busca por nombre, celular o DNI completo.
+                </p>
+                @if (allowCreate()) {
+                  @if (canCreate()) {
+                    <button type="button" class="btn btn-primary mt-3" (click)="creating.set(true)">
+                      <app-icon name="user-plus" class="size-4" /> Registrar cliente nuevo
+                    </button>
+                  } @else {
+                    <p class="mt-2 text-xs text-slate-600">
+                      Pide a recepción que registre al cliente.
+                    </p>
+                  }
+                }
+              </div>
             }
           }
         }
       </div>
     }
+    @if (allowCreate() && canCreate()) {
+      <app-quick-client
+        [open]="creating()"
+        [query]="search.value"
+        (created)="onCreated($event)"
+        (useExisting)="findExisting($event)"
+        (cancelled)="creating.set(false)"
+      />
+    }
   `,
 })
 export class PetPickerComponent {
   private readonly clients = inject(ClientsService);
+  private readonly session = inject(SessionService);
   readonly inputId = input('pet-picker');
+  /** Sin resultados: "Registrar cliente nuevo" aquí mismo (ingreso, citas, presupuestos) */
+  readonly allowCreate = input(false);
+  /** Registrar clientes: administrador, veterinario y recepción (como en el servidor) */
+  protected readonly canCreate = computed(() =>
+    FRONT_DESK_ROLES.includes(this.session.role() ?? 'GROOMER'),
+  );
+  protected readonly creating = signal(false);
   readonly invalid = input(false);
   readonly picked = output<PickedPet | null>();
 
@@ -335,6 +379,35 @@ export class PetPickerComponent {
     };
     this.selected.set(value);
     this.picked.emit(value);
+  }
+
+  /** Cliente nuevo guardado: su mascota queda elegida y se sigue con el formulario */
+  protected onCreated({ client, petId }: QuickClientResult): void {
+    this.creating.set(false);
+    const pet = client.pets.find((p) => p.id === petId);
+    if (!pet) return;
+    const value: PickedPet = {
+      petId: pet.id,
+      petName: pet.name,
+      clientName: client.name,
+      detail: {
+        species: pet.species,
+        number: pet.number,
+        line: this.petLine({ ...pet, active: true, hasAllergies: false } as unknown as PetBadge),
+        phone: client.phone,
+        aggressive: false,
+        aggressiveNote: null,
+        hasAllergies: false,
+      },
+    };
+    this.selected.set(value);
+    this.picked.emit(value);
+  }
+
+  /** El documento ya era de un cliente: se busca para elegir su mascota */
+  protected findExisting(docNumber: string): void {
+    this.creating.set(false);
+    this.search.setValue(docNumber);
   }
 
   clear(): void {

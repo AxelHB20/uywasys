@@ -533,13 +533,10 @@
           } @else {
             <div class="py-6 text-center">
               <p class="text-sm text-slate-600">No encontramos a «{{ search.value }}».</p>
-              <a
-                routerLink="/clientes/nuevo"
-                [queryParams]="newClientQuery()"
-                class="btn btn-secondary mt-3"
-              >
+              <p class="mt-0.5 text-xs text-slate-600">Busca por nombre, celular o DNI completo.</p>
+              <button type="button" class="btn btn-primary mt-3" (click)="quickOpen.set(true)">
                 <app-icon name="user-plus" class="size-4" /> Registrar cliente nuevo
-              </a>
+              </button>
             </div>
           }
         }
@@ -558,3 +555,12 @@
     }
   </ng-container>
 </app-modal>
+
+<!-- Cliente nuevo sin salir de "Agregar a la cola": al guardar queda elegida su mascota -->
+<app-quick-client
+  [open]="quickOpen()"
+  [query]="search.value"
+  (created)="onQuickCreated($event)"
+  (useExisting)="quickOpen.set(false); search.setValue($event)"
+  (cancelled)="quickOpen.set(false)"
+/>

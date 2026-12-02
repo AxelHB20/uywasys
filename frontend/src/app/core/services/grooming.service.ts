@@ -9,6 +9,7 @@ import {
   Groomer,
   GroomingCard,
   GroomingDetail,
+  PetSize,
 } from './grooming.models';
 
 /** Baño y peluquería: ingreso, tablero, entrega y cancelación. */
@@ -57,6 +58,11 @@ export class GroomingService {
   /** El dueño ya no puede volver: se agrega (o cambia o quita) la movilidad */
   changeTransport(id: number, input: TransportInput): Observable<GroomingDetail> {
     return this.http.patch<GroomingDetail>(`/api/grooming/${id}/transport`, input);
+  }
+
+  /** Se marcó mal el tamaño: los servicios sin pagar toman el precio del tamaño correcto */
+  changeSize(id: number, size: PetSize): Observable<GroomingDetail> {
+    return this.http.patch<GroomingDetail>(`/api/grooming/${id}/size`, { size });
   }
 
   /** chargeTransport: ya fueron a recogerlo, la movilidad se cobra igual */

@@ -21,6 +21,7 @@ import {
   CheckInDto,
   DeliverDto,
   MoveDto,
+  SizeDto,
   TransportDto,
 } from './dto/grooming.dto.js';
 import { GroomingService } from './grooming.service.js';
@@ -95,6 +96,18 @@ export class GroomingController {
     @Req() req: Request,
   ): Promise<GroomingDetail> {
     return this.grooming.changeTransport(user, id, dto, req.ip);
+  }
+
+  /** Se marcó mal el tamaño: los servicios sin pagar toman el precio del tamaño correcto */
+  @Roles('ADMIN', 'RECEPTION')
+  @Patch('grooming/:id/size')
+  size(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SizeDto,
+    @Req() req: Request,
+  ): Promise<GroomingDetail> {
+    return this.grooming.changeSize(user, id, dto, req.ip);
   }
 
   @Roles(...GROOMING_ROLES)

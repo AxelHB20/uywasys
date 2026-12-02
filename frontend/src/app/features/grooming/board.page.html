@@ -67,8 +67,39 @@
     </div>
   } @else {
     @if (isToday()) {
-      <!-- Indicadores del día -->
-      <ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumen del día">
+      <!-- Indicadores del día. En celular, en una sola fila: el tablero se ve desde el inicio -->
+      <ul
+        class="card grid grid-cols-4 divide-x divide-slate-100 py-2.5 text-center sm:hidden"
+        aria-label="Resumen del día"
+      >
+        <li>
+          <span class="block font-display text-lg font-semibold text-slate-900 tabular-nums">{{
+            counts().active
+          }}</span>
+          <span class="text-xs text-slate-600">En tablero</span>
+        </li>
+        <li>
+          <span class="block font-display text-lg font-semibold text-emerald-700 tabular-nums">{{
+            counts().ready
+          }}</span>
+          <span class="text-xs text-slate-600">Listos</span>
+        </li>
+        <li>
+          <span
+            class="block font-display text-lg font-semibold tabular-nums"
+            [class]="counts().late ? 'text-rose-700' : 'text-slate-900'"
+            >{{ counts().late }}</span
+          >
+          <span class="text-xs text-slate-600">Atrasados</span>
+        </li>
+        <li>
+          <span class="block font-display text-lg font-semibold text-slate-900 tabular-nums">{{
+            counts().delivered
+          }}</span>
+          <span class="text-xs text-slate-600">Entregados</span>
+        </li>
+      </ul>
+      <ul class="hidden grid-cols-2 gap-3 sm:grid lg:grid-cols-4" aria-label="Resumen del día">
         <li class="card p-4">
           <p
             class="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase"
@@ -475,16 +506,79 @@
 <app-modal
   [open]="!!selected()"
   [title]="selected() ? selected()!.pet.name + ' · ' + selected()!.code : 'Servicio'"
+  [compact]="true"
   (closed)="selectedId.set(null)"
 >
   @if (selected(); as c) {
-    <div class="space-y-4">
-      <p class="text-sm text-slate-600">
-        {{ statusLabels[c.status] }} · {{ sizeLabels[c.size] }} · {{ c.client.name }}
+    @let active = c.status !== 'DELIVERED' && c.status !== 'CANCELLED';
+    <div class="space-y-4 short:space-y-3">
+      <p class="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-600">
+        <span>{{ statusLabels[c.status] }} · {{ sizeLabels[c.size] }}</span>
+        @if (canCancel() && active && !editingSize()) {
+          <button
+            type="button"
+            class="inline-flex min-h-9 items-center rounded-lg px-1.5 text-sm font-medium text-anil-700 underline underline-offset-2 hover:bg-anil-50"
+            (click)="startSize(c)"
+          >
+            Cambiar tamaño
+          </button>
+        }
+        <span>· {{ c.client.name }}</span>
         @if (c.promisedAt) {
-          · recojo {{ clock(c.promisedAt) }}
+          <span>· recojo {{ clock(c.promisedAt) }}</span>
         }
       </p>
+
+      @if (editingSize()) {
+        <div class="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+          <p id="gr-size-edit" class="text-sm font-medium text-slate-900">
+            Tamaño correcto
+            <span class="font-normal text-slate-600"
+              >· cambia el precio de lo que aún no se pagó</span
+            >
+          </p>
+          <div
+            class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4"
+            role="radiogroup"
+            aria-labelledby="gr-size-edit"
+          >
+            @for (s of sizes; track s) {
+              <button
+                type="button"
+                role="radio"
+                [attr.aria-checked]="sizeChoice() === s"
+                class="min-h-12 rounded-xl px-3 py-1.5 text-left ring-1 transition-colors"
+                [class]="
+                  sizeChoice() === s
+                    ? 'bg-anil-50 ring-2 ring-anil-600'
+                    : 'bg-white ring-slate-200 hover:bg-slate-50'
+                "
+                (click)="sizeChoice.set(s)"
+              >
+                <span class="block text-sm font-semibold text-slate-900">{{ sizeLabels[s] }}</span>
+                <span class="block text-xs text-slate-600">{{ sizeHints[s] }}</span>
+              </button>
+            }
+          </div>
+          <div class="mt-2.5 flex justify-end gap-2">
+            <button
+              type="button"
+              class="btn btn-ghost h-10 px-3 text-sm"
+              (click)="editingSize.set(false)"
+            >
+              Volver
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary h-10 px-3 text-sm"
+              [disabled]="sizeSaving()"
+              (click)="saveSize(c)"
+            >
+              Guardar tamaño
+            </button>
+          </div>
+        </div>
+      }
 
       @if (flags(c).length || c.pet.allergies) {
         <div class="flex flex-wrap gap-1.5">
@@ -571,7 +665,7 @@
                     class="btn btn-ghost -mt-1 h-9 shrink-0 px-2.5 text-sm"
                     (click)="startMove(d)"
                   >
-                    {{ d.transport === 'NONE' ? 'Agregar' : 'Cambiar' }}
+                    {{ d.transport === 'NONE' ? 'Agregar movilidad' : 'Cambiar' }}
                   </button>
                 }
               </dd>
@@ -638,21 +732,22 @@
             }
           </select>
         </div>
-        <div class="flex flex-wrap gap-2">
-          @for (s of statuses; track s) {
-            <!-- Solo los pasos posibles (antes salían también los apagados) -->
-            @if (s !== c.status && canMoveTo(c, s)) {
+        <!-- El siguiente paso va abajo como botón principal; aquí solo los saltos -->
+        @if (otherSteps(c).length) {
+          <div class="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            <span>{{ nextStatus(c) && c.status !== 'READY' ? 'O saltar a:' : 'Pasar a:' }}</span>
+            @for (s of otherSteps(c); track s) {
               <button
                 type="button"
-                class="btn btn-secondary h-11 px-3 text-sm"
+                class="btn btn-secondary h-10 px-3 text-sm"
                 [disabled]="busyId() === c.id"
                 (click)="move(c, s)"
               >
-                Pasar a {{ statusLabels[s] }}
+                {{ statusLabels[s] }}
               </button>
             }
-          }
-        </div>
+          </div>
+        }
       }
     </div>
   }
@@ -676,6 +771,16 @@
       >
       @if (canEdit() && c.status === 'READY') {
         <button type="button" class="btn btn-primary" (click)="openDeliver(c)">Entregar</button>
+      } @else if (canEdit() && nextStatus(c); as next) {
+        <button
+          type="button"
+          class="btn btn-primary whitespace-nowrap"
+          [disabled]="busyId() === c.id"
+          (click)="move(c, next)"
+        >
+          Pasar a {{ statusLabels[next] }}
+          <app-icon name="chevron-right" class="size-4" />
+        </button>
       } @else {
         <button type="button" class="btn btn-primary" (click)="selectedId.set(null)">Cerrar</button>
       }
