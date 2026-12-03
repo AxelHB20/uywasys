@@ -91,7 +91,15 @@ describe('NewClientPage (registro rápido)', () => {
     const queue = http.expectOne('/api/queue');
     expect(queue.request.body).toEqual({ petId: 3, urgent: false, reason: 'Vacuna' });
     queue.flush({});
-    expect(navigate).toHaveBeenCalledWith(['/clientes', 7], { replaceUrl: true });
+    fixture.detectChanges();
+    // Se queda en la pantalla: lo anota arriba y deja el formulario limpio para el siguiente
+    expect(navigate).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Registrados ahora (1)');
+    expect(el.textContent).toContain('En cola');
+    const form = fixture.componentInstance['form'];
+    expect(form.controls.docNumber.value).toBe('');
+    expect(form.controls.consent.value).toBe(false);
+    expect(form.controls.docType.value).toBe('DNI');
   });
 
   it('llega con lo que se buscó en la cola: DNI, celular o nombre ya escritos', () => {

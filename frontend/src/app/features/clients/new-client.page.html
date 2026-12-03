@@ -5,6 +5,40 @@
     <p class="mt-1 text-slate-600">Dueño y mascota en una sola pantalla.</p>
   </div>
 
+  @if (registered().length) {
+    <section
+      class="rounded-2xl bg-emerald-50 px-5 py-4 ring-1 ring-emerald-200"
+      aria-labelledby="c-registered"
+      aria-live="polite"
+    >
+      <h2 id="c-registered" class="flex items-center gap-2 text-sm font-semibold text-emerald-900">
+        <app-icon name="check" class="size-4 text-emerald-700" />
+        Registrados ahora ({{ registered().length }})
+      </h2>
+      <ul class="mt-2 flex flex-wrap gap-2">
+        @for (r of registered(); track r.id) {
+          <li>
+            <a
+              [routerLink]="['/clientes', r.id]"
+              class="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm text-slate-800 ring-1 ring-emerald-200 hover:ring-emerald-400"
+            >
+              <span class="font-medium">{{ r.name }}</span>
+              @if (r.pet) {
+                <span class="text-slate-600">· {{ r.pet }}</span>
+              }
+              @if (r.queued) {
+                <span
+                  class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800"
+                  >En cola</span
+                >
+              }
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
   <div class="grid gap-6 lg:grid-cols-2 lg:items-start">
     <!-- Dueño -->
     <section class="card space-y-5 p-5 sm:p-6" aria-labelledby="owner-title">
@@ -297,7 +331,9 @@
   <div
     class="sticky bottom-0 z-20 -mx-4 flex gap-2 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:flex-row sm:justify-end sm:px-6 lg:-mx-8 lg:px-8"
   >
-    <a routerLink="/clientes" class="btn btn-ghost hidden sm:inline-flex">Cancelar</a>
+    <a routerLink="/clientes" class="btn btn-ghost hidden sm:inline-flex">
+      {{ registered().length ? 'Terminar' : 'Cancelar' }}
+    </a>
     @if (includePet()) {
       <button
         type="button"

@@ -161,9 +161,9 @@ export class NewProductPage {
     }),
     notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(500)] }),
     presentations: new FormArray<PresentationForm>([presentationForm('Tableta', 1)]),
-    /** Stock inicial (opcional): se guarda junto con el producto */
+    /** Stock inicial (opcional): se guarda junto con el producto; vacío o 0 = sin stock todavía */
     stock: new FormGroup({
-      quantity: new FormControl<number | null>(null, [Validators.min(0.001), maxDecimals(3)]),
+      quantity: new FormControl<number | null>(null, [Validators.min(0), maxDecimals(3)]),
       presentation: new FormControl(0, { nonNullable: true }),
       expiresAt: new FormControl('', { nonNullable: true }),
       lotNumber: new FormControl('', {

@@ -4,6 +4,26 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Nuevo cliente y Nuevo ingreso: registrar varios seguidos (3 dic)
+- **Nuevo cliente:** al guardar (o guardar y poner en cola) se queda en la pantalla:
+  - Arriba, **«Registrados ahora (N)»** con el cliente, su mascota y «En cola» si se puso en cola; cada nombre abre su ficha.
+  - El formulario queda limpio con DNI marcado y el cursor en el número.
+  - La autorización de datos vuelve a quedar sin marcar: cada cliente autoriza la suya.
+  - «Cancelar» pasa a **Terminar** (vuelve a Clientes).
+  - Si no se pudo poner en cola, avisa y el cliente queda igual en la lista.
+- **Grooming → Nuevo ingreso** (entrando directo): al registrar se queda para la siguiente mascota:
+  - Arriba, **«Ingresados ahora (N)»** (mascota · tamaño · total) y **Ver en tablero**.
+  - Se limpian mascota, tamaño, servicios, checklist y recojo; el **groomer** se mantiene.
+  - «Cancelar» pasa a **Terminar** (vuelve al tablero).
+  - Desde la cola, una cita o la ficha sigue volviendo al tablero (es una sola mascota).
+- Mismo recuadro verde que «Agregados ahora» de Inventario. Sin cambios en la base de datos.
+- **Editar datos del cliente** busca por DNI o RUC como Nuevo cliente:
+  - Al cambiar el documento, o al borrar el nombre, trae el nombre (lo que ya tiene la clínica o APISPERU).
+  - Si ya había otro nombre escrito, no lo pisa: ofrece **Usar «NOMBRE»**.
+  - Si el documento ya es de otro cliente, avisa con **Abrir su ficha** y no guarda.
+- **Agregar producto sin stock:** en «Stock inicial» la cantidad **0** ya se acepta (antes bloqueaba sin decir por qué y obligaba a poner 1). Vacío o 0 = el producto se crea sin stock; un número negativo avisa «No puede ser negativo».
+- **Menú:** la sección se llama **Baños y cortes** y su opción **Grooming** (antes «Grooming › Tablero»), como el título de la pantalla. Sube justo debajo de Clientes (se entra a cada rato); después siguen Clínica, Caja y Gestión.
+
 ### Grooming: cliente nuevo sin salir, tamaño sin trampa y detalle más ágil (2 dic)
 - **Cliente nuevo sin salir de la pantalla** (ingreso a Grooming, Agregar a la cola, Nueva cita, Presupuestos): «No encontramos a…» trae la pista «Busca por nombre, celular o DNI completo» y **Registrar cliente nuevo**:
   - **Dueño:** documento obligatorio con su tipo (DNI, CE, RUC, Pasaporte o «Sin documento»), nombres y celular.

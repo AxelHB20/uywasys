@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { BillingService } from '../../core/services/billing.service';
 import {
@@ -44,6 +44,14 @@ type Duplicate = { id: number; name: string; phone: string; active: boolean };
 
 const DOC_CHOICES: DocChoice[] = ['DNI', 'CE', 'RUC', 'PASSPORT', 'NONE'];
 
+/** Lo registrado en esta visita: la pantalla se queda para seguir registrando sin volver */
+interface Registered {
+  id: number;
+  name: string;
+  pet: string | null;
+  queued: boolean;
+}
+
 /** Registro rápido: dueño + mascota en una sola pantalla (meta: menos de 1 minuto). */
 @Component({
   selector: 'app-new-client-page',
@@ -55,7 +63,7 @@ export class NewClientPage implements OnInit {
   private readonly clients = inject(ClientsService);
   private readonly queue = inject(QueueService);
   private readonly toast = inject(ToastService);
-  private readonly router = inject(Router);
+
   private readonly billing = inject(BillingService);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly docInput = viewChild<ElementRef<HTMLInputElement>>('docInput');
@@ -102,6 +110,8 @@ export class NewClientPage implements OnInit {
   protected readonly includePet = signal(true);
   protected readonly saving = signal<'save' | 'queue' | null>(null);
   protected readonly duplicate = signal<Duplicate | null>(null);
+  protected readonly registered = signal<Registered[]>([]);
+
   /** Nombre que llegó solo con el DNI o el RUC (si se corrige a mano, ya no se pisa) */
   protected readonly autoName = signal<string | null>(null);
   protected readonly nameValue = toSignal(this.form.controls.name.valueChanges, {
@@ -257,19 +267,29 @@ export class NewClientPage implements OnInit {
     this.clients.create(data).subscribe({
       next: (client) => {
         const pet = client.pets[0];
+        const entry: Registered = {
+          id: client.id,
+          name: client.name,
+          pet: pet?.name ?? null,
+          queued: false,
+        };
         if (!toQueue || !pet) {
-          this.done(client.id, `${client.name} quedó registrado`);
+          this.toast.success(`${client.name} quedó registrado`);
+          this.done(entry);
           return;
         }
         this.queue
           .add({ petId: pet.id, urgent: v.urgent, reason: v.reason.trim() || null })
           .subscribe({
-            next: () => this.done(client.id, `${pet.name} está en la cola de hoy`),
+            next: () => {
+              this.toast.success(`${pet.name} está en la cola de hoy`);
+              this.done({ ...entry, queued: true });
+            },
             error: (error: unknown) => {
               this.toast.error(
                 `Cliente guardado, pero no se pudo poner en cola: ${apiErrorMessage(error)}`,
               );
-              this.router.navigate(['/clientes', client.id], { replaceUrl: true });
+              this.done(entry);
             },
           });
       },
@@ -285,9 +305,17 @@ export class NewClientPage implements OnInit {
     return control.invalid && control.touched;
   }
 
-  private done(clientId: number, message: string): void {
-    this.toast.success(message);
-    this.router.navigate(['/clientes', clientId], { replaceUrl: true });
+  /** Guardado: se anota arriba y el formulario queda limpio para el siguiente cliente */
+  private done(entry: Registered): void {
+    this.registered.update((list) => [entry, ...list]);
+    this.form.reset();
+    this.togglePet(true);
+    this.duplicate.set(null);
+    this.autoName.set(null);
+    this.phoneOwner.set(null);
+    this.saving.set(null);
+    (this.host.nativeElement as HTMLElement).scrollIntoView?.({ block: 'start' });
+    setTimeout(() => this.docInput()?.nativeElement.focus());
   }
 
   /** Lleva el foco al primer elemento que coincida; si no es enfocable (un error de la especie), lo muestra. */

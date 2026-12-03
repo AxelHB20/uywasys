@@ -107,6 +107,42 @@ describe('GroomingCheckInPage (ingreso)', () => {
     expect(navigate).toHaveBeenCalledWith(['/grooming'], { replaceUrl: true });
   });
 
+  it('entrando directo, al registrar se queda para la siguiente mascota y conserva el groomer', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    TestBed.configureTestingModule({
+      imports: [GroomingCheckInPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const fixture = TestBed.createComponent(GroomingCheckInPage);
+    fixture.detectChanges();
+    await Promise.resolve();
+    http.expectOne((r) => r.url === '/api/care-services').flush([bath, nails, consult]);
+    http.expectOne('/api/grooming/groomers').flush([{ id: 5, fullName: 'Pepe Groomer' }]);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page['pick']({ petId: 3 } as never);
+    http.expectOne('/api/pets/3/immunization-card').flush(card);
+    http.expectOne('/api/clients/9/transport-price').flush({ price: null });
+    http.expectOne('/api/pets/3/grooming').flush([]);
+    page['form'].controls.groomerId.setValue(5);
+    page['chooseSize']('MEDIUM');
+    page['toggle'](11);
+    page['submit']();
+    http
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/grooming')
+      .flush({ id: 8, code: 'GR-00008', pet: { name: 'Copito' } });
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(navigate).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Ingresados ahora (1)');
+    expect(page['pet']()).toBeNull();
+    expect(page['chosen']()).toEqual([]);
+    expect(page['form'].controls.size.value).toBeNull();
+    expect(page['form'].controls.groomerId.value).toBe(5);
+  });
+
   it('sin peso ni grooming anterior no adivina el tamaño: hay que elegirlo antes de registrar', async () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     TestBed.configureTestingModule({

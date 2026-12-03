@@ -77,10 +77,10 @@ librerías y sin desenfoque en barras que se desplazan. Con "reducir movimiento"
 
 ### Menú (10 nov)
 
-Ordenado por quién trabaja y en qué paso: Inicio → **Recepción** (cola, citas, clientes) →
-**Clínica** (historias clínicas, atenciones, hospitalización, exámenes, refuerzos, presupuestos) → **Grooming**
-(tablero) → **Caja** (caja, comprobantes) → **Gestión** (inventario, servicios, plantillas,
-reportes, clínica, usuarios, actividad). Cada rol ve solo su parte (`core/layout/nav-items.ts`).
+Lo más usado arriba: Inicio → **Recepción** (cola, citas, clientes) → **Baños y cortes** (grooming,
+justo bajo Clientes desde el 3 dic) → **Clínica** (historias clínicas, atenciones, hospitalización,
+exámenes, refuerzos, presupuestos) → **Caja** (caja, comprobantes) → **Gestión** (inventario, servicios,
+plantillas, reportes, clínica, usuarios, actividad). Cada rol ve solo su parte (`core/layout/nav-items.ts`).
 Algo nuevo se agrega en el grupo de quien lo usa; no se crean grupos de una sola opción.
 
 ### Compras y proveedores (12 nov)
@@ -308,6 +308,7 @@ Pedido de la clínica (cargando su inventario por primera vez): llenar productos
 - **Una sola pantalla:** producto, presentaciones y **stock inicial (opcional)**: cantidad en una
   presentación, **vence como en la caja (08/2027 → se guarda el último día del mes; acepta 08/27 y la
   fecha completa)**, lote y costo. Se guarda todo junto: si el stock está mal, no se crea nada.
+  Cantidad vacía o **0** = se crea sin stock (llega después por Compras o Cargar stock).
 - **Sigue en la pantalla:** "Meloxicam agregado con 200 tabletas", el formulario se limpia (se quedan
   categoría y unidad) y arriba queda **"Agregados ahora"** con enlace a cada uno.
 - **Unidad mínima: unidad / tableta / caja / frasco** (se vende entero). ml y g quedan solo para los
@@ -423,8 +424,12 @@ Pedido de la clínica (cargando su inventario por primera vez): llenar productos
 - **Nuevo cliente:** con DNI (o RUC) el nombre se llena solo (lo que ya tiene la clínica o APISPERU,
   el mismo token de Facturación; sin token, sin cupo o sin internet se escribe a mano). No pisa lo
   escrito a mano. Si el celular ya es de otro cliente, avisa con su ficha; no bloquea (puede ser un familiar).
+  Al guardar se queda en la pantalla para registrar otro: «Registrados ahora (N)» arriba (con «En cola»),
+  formulario limpio (DNI y cursor en el número; la autorización de datos sin marcar) y «Terminar».
 - **Editar cliente:** la factura se agrega con "+ Agregar RUC para facturas"; el RUC trae la razón social
   y la dirección en una tarjeta. El nombre del cliente no cambia.
+  El DNI/RUC del cliente busca como en Nuevo cliente (al cambiarlo o al borrar el nombre): llena el nombre
+  si está vacío, si ya hay otro ofrece "Usar «…»", y si el documento es de otro cliente avisa y no guarda.
 - La consulta de DNI/RUC también la puede usar el veterinario (registra clientes).
 - Lista: hasta 3 mascotas y "+N". La deuda no va en la lista (se ve en la ficha y en Caja).
 
@@ -532,7 +537,9 @@ Pedido de la clínica (cargando su inventario por primera vez): llenar productos
 - **"Pasar a" salta el paso que no se pidió:** solo baño → de Baño a **Listo**; solo corte/uñas/oídos →
   de En espera a **Corte**. Se decide por el nombre del servicio (con "baño" = Baño; lo demás = Corte;
   la movilidad no cuenta). Arrastrando se puede ir a cualquier paso hacia adelante, como antes.
-- **Nuevo ingreso:** el cursor ya está en el buscador de la mascota.
+- **Nuevo ingreso:** el cursor ya está en el buscador de la mascota. Entrando directo, al registrar se
+  queda para la siguiente: «Ingresados ahora (N)» (mascota · tamaño · total, «Ver en tablero»), se limpia
+  todo menos el groomer y «Cancelar» pasa a «Terminar». Desde la cola, una cita o la ficha vuelve al tablero.
 - **Tablet acostada (1024–1279 px):** las columnas vacías quedan como franjas delgadas; al arrastrar una
   tarjeta vuelven a su ancho para soltarla. Desde 1280 px, 4 columnas iguales.
 - Tarjeta: raza y **dueño en su propia línea**. Botones de 44 px en tablet y celular.

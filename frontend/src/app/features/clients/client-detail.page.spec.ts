@@ -453,4 +453,39 @@ describe('ClientDetailPage (ficha)', () => {
     });
     req.flush(client);
   });
+  it('editar: con el DNI trae el nombre como en Nuevo cliente y avisa si el documento es de otro', async () => {
+    const fixture = render('RECEPTION');
+    const el: HTMLElement = fixture.nativeElement;
+    [...el.querySelectorAll('button')]
+      .find((b) => !b.closest('dialog') && b.textContent?.trim() === 'Editar')!
+      .click();
+    fixture.detectChanges();
+    const type = (sel: string, value: string) => {
+      const input = el.querySelector<HTMLInputElement>(sel)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    // Borra el nombre: busca con el DNI que ya tenía
+    type('#e-name', '');
+    await new Promise((r) => setTimeout(r, 450));
+    http
+      .expectOne((r) => r.url === '/api/clients/lookup' && r.params.get('docNumber') === '45678912')
+      .flush({ client: { id: 7, name: 'Rosa Quispe', active: true } });
+    http
+      .expectOne((r) => r.url === '/api/billing/lookup' && r.params.get('number') === '45678912')
+      .flush({ name: 'ROSA QUISPE HUAMAN', address: null, source: 'APISPERU' });
+    fixture.detectChanges();
+    expect(el.querySelector<HTMLInputElement>('#e-name')!.value).toBe('ROSA QUISPE HUAMAN');
+
+    // Un DNI que ya es de otro cliente: avisa y no guarda
+    type('#e-doc', '41234567');
+    await new Promise((r) => setTimeout(r, 350));
+    http
+      .expectOne((r) => r.url === '/api/clients/lookup' && r.params.get('docNumber') === '41234567')
+      .flush({ client: { id: 9, name: 'Carlos Mendoza', active: true } });
+    fixture.detectChanges();
+    expect(el.querySelector('#e-duplicate')?.textContent).toContain('Carlos Mendoza');
+    el.querySelector<HTMLButtonElement>('button[type="submit"][form="client-form"]')!.click();
+    http.expectNone('/api/clients/7');
+  });
 });

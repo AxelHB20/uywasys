@@ -365,6 +365,8 @@
         </div>
         @if (form.controls.stock.controls.quantity.hasError('decimals')) {
           <p class="field-error" role="alert">Hasta 3 decimales</p>
+        } @else if (form.controls.stock.controls.quantity.hasError('min')) {
+          <p class="field-error" role="alert">No puede ser negativo (0 = sin stock)</p>
         } @else if (stockPreview(); as preview) {
           <p class="mt-1 text-sm font-medium text-anil-700 tabular-nums">{{ preview }}</p>
         }

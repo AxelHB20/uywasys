@@ -18,6 +18,8 @@ import {
   debounceTime,
   distinctUntilChanged,
   filter,
+  map,
+  merge,
   of,
   switchMap,
 } from 'rxjs';
@@ -55,6 +57,7 @@ import {
   DOCUMENT_ERRORS,
   documentValidator,
   formatPhone,
+  isValidDocument,
   mobileValidator,
   normalizeDocNumber,
   normalizePhone,
@@ -336,6 +339,14 @@ export class ClientDetailPage {
     active: new FormControl(true, { nonNullable: true }),
   });
   protected readonly editDocChoice = signal<DocChoice>('DNI');
+  /** El documento escrito ya es de otro cliente (al guardar el servidor lo rechazaría) */
+  protected readonly editDuplicate = signal<{ id: number; name: string; active: boolean } | null>(
+    null,
+  );
+  /** Nombre del DNI/RUC cuando ya había otro escrito: se ofrece, no se pisa */
+  protected readonly editNameSuggestion = signal<string | null>(null);
+  /** Nombre que se llenó solo (si lo corrigen a mano, ya no se pisa) */
+  private editAutoName: string | null = null;
   /** Factura: la sección se abre con "+ Agregar RUC para facturas" (un cliente normal no la ve) */
   protected readonly showInvoice = signal(false);
   /** Lo que se encontró del RUC (SUNAT o la clínica); null = escribir a mano */
@@ -343,6 +354,67 @@ export class ClientDetailPage {
   protected readonly invoiceSearching = signal(false);
   /** El lápiz de la tarjeta: corregir la dirección o el correo a mano */
   protected readonly invoiceEditing = signal(false);
+
+  /** Como en Nuevo cliente: con un DNI o RUC completo avisa si ya es de otro cliente y trae el nombre */
+  private watchEditDoc(): void {
+    const form = this.clientForm.controls;
+    // Al cambiar el documento, o al borrar el nombre (con el documento que ya tenía)
+    const docChanged = form.docNumber.valueChanges.pipe(
+      map((value) => normalizeDocNumber(value)),
+      debounceTime(300),
+      distinctUntilChanged(),
+    );
+    const nameCleared = form.name.valueChanges.pipe(
+      debounceTime(400),
+      filter((value) => !value.trim()),
+      map(() => normalizeDocNumber(form.docNumber.value)),
+    );
+    merge(docChanged, nameCleared)
+      .pipe(
+        switchMap((number) => {
+          this.editDuplicate.set(null);
+          this.editNameSuggestion.set(null);
+          const type = this.editDocType();
+          const c = this.client();
+          if (this.modal() !== 'client' || !c || !type || !isValidDocument(type, number))
+            return of(null);
+          return this.clients.lookup(type, number).pipe(
+            catchError(() => of({ client: null })),
+            switchMap(({ client }) => {
+              if (client && client.id !== c.id) {
+                this.editDuplicate.set(client);
+                return of(null);
+              }
+              if (type !== 'DNI' && type !== 'RUC') return of(null);
+              return this.billing.lookup(type, number).pipe(catchError(() => of(null)));
+            }),
+            map((found) => (found?.name ? { number, name: found.name.slice(0, 150) } : null)),
+          );
+        }),
+      )
+      .subscribe((found) => {
+        if (!found || normalizeDocNumber(form.docNumber.value) !== found.number) return;
+        const current = form.name.value.trim();
+        if (!current || current === this.editAutoName) {
+          this.editAutoName = found.name;
+          form.name.setValue(found.name);
+        } else if (current.toLowerCase() !== found.name.toLowerCase()) {
+          this.editNameSuggestion.set(found.name);
+        }
+      });
+    form.docType.valueChanges.subscribe(() => {
+      this.editDuplicate.set(null);
+      this.editNameSuggestion.set(null);
+    });
+  }
+
+  protected useSuggestedName(): void {
+    const name = this.editNameSuggestion();
+    if (!name) return;
+    this.editAutoName = name;
+    this.clientForm.controls.name.setValue(name);
+    this.editNameSuggestion.set(null);
+  }
 
   /** Al completar un RUC válido, la razón social y la dirección se llenan solas */
   private watchInvoiceRuc(): void {
@@ -426,6 +498,7 @@ export class ClientDetailPage {
       onCleanup(() => observer.disconnect());
     });
     this.watchInvoiceRuc();
+    this.watchEditDoc();
     this.clientForm.controls.docType.valueChanges.subscribe((type) => {
       this.editDocChoice.set(type);
       this.clientForm.controls.docNumber.updateValueAndValidity();
@@ -525,6 +598,9 @@ export class ClientDetailPage {
     );
     this.clientForm.controls.docNumber.updateValueAndValidity({ emitEvent: false });
     this.editDocChoice.set(c.docType ?? 'NONE');
+    this.editDuplicate.set(null);
+    this.editNameSuggestion.set(null);
+    this.editAutoName = null;
     this.showInvoice.set(!!c.invoiceRuc);
     this.invoiceFound.set(
       c.invoiceRuc && c.invoiceName ? { name: c.invoiceName, address: c.invoiceAddress } : null,
@@ -536,6 +612,10 @@ export class ClientDetailPage {
   protected saveClient(): void {
     const c = this.client();
     if (!c || this.invalidForm(this.clientForm)) return;
+    if (this.editDuplicate()) {
+      document.getElementById('e-duplicate')?.focus();
+      return;
+    }
     const v = this.clientForm.getRawValue();
     const invoiceRuc = v.invoiceRuc.replace(/\D/g, '') || null;
     if (invoiceRuc && !v.invoiceName.trim()) {

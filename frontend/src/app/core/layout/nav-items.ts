@@ -19,7 +19,8 @@ export interface NavGroup {
 
 /**
  * Menú principal, ordenado por quién trabaja y en qué paso del día (ver docs/FLUJOS.md):
- * recepción → clínica → grooming → caja → gestión. Cada rol ve solo lo suyo.
+ * recepción → baños y cortes (justo bajo Clientes: se entra a cada rato) → clínica → caja → gestión.
+ * Cada rol ve solo lo suyo.
  * Agregar un módulo nuevo = agregar una línea aquí, en el grupo de quien lo usa, y su ruta.
  */
 const CLINICAL: Role[] = ['ADMIN', 'VET', 'RECEPTION'];
@@ -39,6 +40,18 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    label: 'Baños y cortes',
+    items: [
+      {
+        label: 'Grooming',
+        icon: 'scissors',
+        route: '/grooming',
+        exact: true,
+        roles: ['ADMIN', 'RECEPTION', 'GROOMER'],
+      },
+    ],
+  },
+  {
     label: 'Clínica',
     items: [
       { label: 'Historias clínicas', icon: 'folder-heart', route: '/historias', roles: CLINICAL },
@@ -47,18 +60,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Exámenes', icon: 'flask', route: '/examenes', roles: CLINICAL },
       { label: 'Refuerzos', icon: 'syringe', route: '/vacunas', roles: CLINICAL },
       { label: 'Presupuestos', icon: 'clipboard-list', route: '/presupuestos', roles: CLINICAL },
-    ],
-  },
-  {
-    label: 'Grooming',
-    items: [
-      {
-        label: 'Tablero',
-        icon: 'scissors',
-        route: '/grooming',
-        exact: true,
-        roles: ['ADMIN', 'RECEPTION', 'GROOMER'],
-      },
     ],
   },
   {

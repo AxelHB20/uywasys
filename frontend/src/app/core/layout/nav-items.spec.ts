@@ -17,7 +17,7 @@ describe('menú por rol', () => {
     expect(labels('GROOMER')).toEqual([
       ': Inicio',
       'Recepción: Cola de hoy, Citas, Clientes',
-      'Grooming: Tablero',
+      'Baños y cortes: Grooming',
     ]);
   });
 
@@ -34,8 +34,9 @@ describe('menú por rol', () => {
     expect(navFor('ADMIN').map((g) => g.label)).toEqual([
       '',
       'Recepción',
+      'Baños y cortes',
       'Clínica',
-      'Grooming',
+
       'Caja',
       'Gestión',
     ]);

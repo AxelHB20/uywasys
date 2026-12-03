@@ -903,6 +903,32 @@
           <p class="field-error">{{ docErrors[choice] }}</p>
         }
       </div>
+      @if (editDuplicate(); as dup) {
+        <div
+          id="e-duplicate"
+          tabindex="-1"
+          role="alert"
+          class="flex gap-3 rounded-xl bg-maiz-100 p-4 text-sm text-amber-950 ring-1 ring-amber-600/25 focus:outline-none focus-visible:ring-2"
+        >
+          <app-icon name="info" class="mt-0.5 size-5 shrink-0" />
+          <div>
+            <p>
+              Este documento ya es de otro cliente:
+              <strong class="font-semibold">{{ dup.name }}</strong>
+              @if (!dup.active) {
+                (inactivo)
+              }
+            </p>
+            <a
+              [routerLink]="['/clientes', dup.id]"
+              class="mt-2 inline-flex min-h-11 items-center gap-1 font-semibold text-anil-800 underline-offset-2 hover:underline"
+              (click)="modal.set(null)"
+            >
+              Abrir su ficha <app-icon name="chevron-right" class="size-4" />
+            </a>
+          </div>
+        </div>
+      }
     }
     <div>
       <label for="e-name" class="field-label">{{
@@ -917,6 +943,16 @@
       />
       @if (invalid(clientForm, 'name')) {
         <p class="field-error">Ingresa el nombre (mínimo 3 caracteres)</p>
+      }
+      @if (editNameSuggestion(); as suggested) {
+        <button
+          type="button"
+          class="mt-1.5 inline-flex min-h-11 items-center gap-1.5 text-left text-sm font-medium text-anil-800 underline-offset-2 hover:underline"
+          (click)="useSuggestedName()"
+        >
+          <app-icon name="check" class="size-4 shrink-0" />
+          Usar «{{ suggested }}»
+        </button>
       }
     </div>
     <div class="grid gap-5 sm:grid-cols-2">

@@ -81,6 +81,41 @@ const FLAGS = [
         </p>
       </header>
 
+      @if (admitted().length) {
+        <section
+          class="rounded-2xl bg-emerald-50 px-5 py-4 ring-1 ring-emerald-200"
+          aria-labelledby="gr-admitted"
+          aria-live="polite"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              id="gr-admitted"
+              class="flex items-center gap-2 text-sm font-semibold text-emerald-900"
+            >
+              <app-icon name="check" class="size-4 text-emerald-700" />
+              Ingresados ahora ({{ admitted().length }})
+            </h2>
+            <a
+              routerLink="/grooming"
+              class="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-emerald-800 underline-offset-2 hover:underline"
+              >Ver en tablero <app-icon name="chevron-right" class="size-4"
+            /></a>
+          </div>
+          <ul class="mt-2 flex flex-wrap gap-2">
+            @for (a of admitted(); track a.id) {
+              <li
+                class="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm text-slate-800 ring-1 ring-emerald-200"
+              >
+                <span class="font-medium">{{ a.pet }}</span>
+                <span class="text-slate-600"
+                  >· {{ sizeLabels[a.size] }} · {{ money(a.total) }}</span
+                >
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       <form
         [formGroup]="form"
         (ngSubmit)="submit()"
@@ -526,7 +561,9 @@ const FLAGS = [
               }
               Registrar ingreso · {{ money(total()) }}
             </button>
-            <a routerLink="/grooming" class="btn btn-ghost mt-2 w-full text-sm">Cancelar</a>
+            <a routerLink="/grooming" class="btn btn-ghost mt-2 w-full text-sm">
+              {{ admitted().length ? 'Terminar' : 'Cancelar' }}
+            </a>
           </div>
         </aside>
 
@@ -624,6 +661,10 @@ export class GroomingCheckInPage {
   protected readonly saving = signal(false);
   protected readonly submitted = signal(false);
   protected readonly fromQueue = computed(() => Boolean(this.cola()));
+  /** Lo ingresado en esta visita: la pantalla se queda para recibir a la siguiente mascota */
+  protected readonly admitted = signal<{ id: number; pet: string; size: PetSize; total: number }[]>(
+    [],
+  );
 
   protected readonly form = new FormGroup({
     // Sin valor hasta elegir la mascota (o tocarlo): un "Pequeño" por defecto cobraba de menos
@@ -760,6 +801,7 @@ export class GroomingCheckInPage {
       return;
     }
     const queueEntryId = Number(this.cola()) || undefined;
+    const size = v.size;
     this.saving.set(true);
     this.api
       .checkIn({
@@ -783,7 +825,16 @@ export class GroomingCheckInPage {
       .subscribe({
         next: (session) => {
           this.toast.success(`${session.pet.name} ingresó al tablero (${session.code}).`);
-          void this.router.navigate(['/grooming'], { replaceUrl: true });
+          // Desde la cola, una cita o la ficha venía una sola mascota: vuelve al tablero
+          if (queueEntryId || Number(this.petId())) {
+            void this.router.navigate(['/grooming'], { replaceUrl: true });
+            return;
+          }
+          this.admitted.update((list) => [
+            { id: session.id, pet: session.pet.name, size, total: this.total() },
+            ...list,
+          ]);
+          this.resetForNext(v.groomerId);
         },
         error: (error: unknown) => {
           this.saving.set(false);
@@ -831,6 +882,17 @@ export class GroomingCheckInPage {
       error: (error: unknown) =>
         this.toast.error(apiErrorMessage(error, 'No se pudo cargar la mascota.')),
     });
+  }
+
+  /** Limpia para la siguiente mascota; el groomer se queda (suele recibir varias seguidas) */
+  private resetForNext(groomerId: number | null): void {
+    this.form.reset({ groomerId });
+    this.chosen.set([]);
+    this.submitted.set(false);
+    this.saving.set(false);
+    this.clearPet();
+    window.scrollTo({ top: 0 });
+    setTimeout(() => document.getElementById('gr-pet')?.focus());
   }
 
   /** Por defecto, unas 2 horas desde ahora */
