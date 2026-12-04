@@ -1,4 +1,5 @@
 import type { SheetColumn, SheetRow } from '../../common/excel/sheet.js';
+import { capitalizeFirst } from '../../common/text/capitalize.js';
 import { normalizeSearch } from '../../common/text/search.js';
 import type {
   BaseUnit,
@@ -334,7 +335,9 @@ function validateEach(
 
   return rows.map(({ row, values }) => {
     const errors: string[] = [];
-    const name = text(values.name).replace(/\s+/g, ' ').slice(0, 120);
+    const name = capitalizeFirst(
+      text(values.name).replace(/\s+/g, ' ').trim(),
+    ).slice(0, 120);
     if (name.length < 2) errors.push('Falta el nombre del producto');
     const code = text(values.code).slice(0, 30) || null;
     if (code && !/^[\w.-]{1,30}$/.test(code))

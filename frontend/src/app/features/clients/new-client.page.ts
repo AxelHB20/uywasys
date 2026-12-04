@@ -97,7 +97,8 @@ export class NewClientPage implements OnInit {
     }),
     address: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(200)] }),
     district: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(60)] }),
-    consent: new FormControl(false, { nonNullable: true, validators: [Validators.requiredTrue] }),
+    /** Viene marcada: recepción le pregunta al cliente y la desmarca si no autoriza */
+    consent: new FormControl(true, { nonNullable: true, validators: [Validators.requiredTrue] }),
     marketingConsent: new FormControl(false, { nonNullable: true }),
     pet: createPetForm(),
     reason: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(200)] }),

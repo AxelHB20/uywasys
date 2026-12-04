@@ -39,6 +39,10 @@ describe('NewClientPage (registro rápido)', () => {
   it('sin consentimiento no envía nada y marca los errores', async () => {
     const fixture = render();
     const el: HTMLElement = fixture.nativeElement;
+    // Viene marcada; si el cliente no autoriza y la desmarcan, no se registra
+    const consent = el.querySelector<HTMLInputElement>('input[formcontrolname="consent"]')!;
+    expect(consent.checked).toBe(true);
+    check(el, 'input[formcontrolname="consent"]');
     el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await tick();
     fixture.detectChanges();
@@ -74,7 +78,6 @@ describe('NewClientPage (registro rápido)', () => {
       .querySelector('input')!
       .click();
     type(el, '#v-reason', 'Vacuna');
-    check(el, 'input[formcontrolname="consent"]');
     fixture.detectChanges();
 
     el.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
@@ -98,7 +101,7 @@ describe('NewClientPage (registro rápido)', () => {
     expect(el.textContent).toContain('En cola');
     const form = fixture.componentInstance['form'];
     expect(form.controls.docNumber.value).toBe('');
-    expect(form.controls.consent.value).toBe(false);
+    expect(form.controls.consent.value).toBe(true);
     expect(form.controls.docType.value).toBe('DNI');
   });
 

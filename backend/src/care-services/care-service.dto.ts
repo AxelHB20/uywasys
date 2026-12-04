@@ -19,7 +19,7 @@ import type {
   IgvAffectation,
   PetSize,
 } from '../generated/prisma/enums.js';
-import { trim } from '../common/validators/peru.js';
+import { trimCapitalized } from '../common/text/capitalize.js';
 import { IGV_TYPES } from '../inventory/dto/inventory.dto.js';
 
 export const SERVICE_CATEGORIES: CareServiceCategory[] = [
@@ -91,7 +91,7 @@ class Fields {
 }
 
 export class CreateCareServiceDto extends Fields {
-  @Transform(trim)
+  @Transform(trimCapitalized)
   @IsString({ message: 'Ingresa el nombre del servicio' })
   @Length(2, 120, { message: 'El nombre debe tener entre 2 y 120 caracteres' })
   name: string;
@@ -110,7 +110,7 @@ export class CreateCareServiceDto extends Fields {
 }
 
 export class UpdateCareServiceDto extends Fields {
-  @Transform(trim)
+  @Transform(trimCapitalized)
   @IsOptional()
   @IsString()
   @Length(2, 120, { message: 'El nombre debe tener entre 2 y 120 caracteres' })

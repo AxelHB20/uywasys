@@ -36,6 +36,7 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
 import { formatQty, money, unitLabel } from '../../shared/utils/stock';
 import { apiErrorMessage } from '../../shared/utils/validators';
 import { loaded } from '../../shared/utils/resource';
+import { CapitalizeFirstDirective } from '../../shared/directives/capitalize-first.directive';
 
 type SupplyGroup = FormGroup<{
   productId: FormControl<number>;
@@ -99,7 +100,13 @@ const NEEDED: { category: CareServiceCategory; problem: string }[] = [
 
 @Component({
   selector: 'app-care-services-page',
-  imports: [ReactiveFormsModule, IconComponent, BadgeComponent, ModalComponent],
+  imports: [
+    ReactiveFormsModule,
+    IconComponent,
+    BadgeComponent,
+    ModalComponent,
+    CapitalizeFirstDirective,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './care-services.page.html',
 })

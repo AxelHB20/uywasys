@@ -173,6 +173,8 @@ Algo nuevo se agrega en el grupo de quien lo usa; no se crean grupos de una sola
 
 ### Servicios y precios (18 nov)
 
+- **Nombre con mayúscula inicial** (también productos y nombres de mascotas): «consulta general» → «Consulta general» al salir
+  del campo y en el servidor; solo si empieza en minúscula, lo demás no cambia (4 dic).
 - **La categoría decide dónde se cobra:** Grooming → solo tablero de Grooming; Laboratorio → «Pedir
   examen» (en la atención o Exámenes); Vacunación y Desparasitación → «Aplicar» en la atención;
   Hospitalización → alta (cobro por día); el resto → Atención y Presupuestos (en Caja, solo «Otro»).
@@ -425,7 +427,9 @@ Pedido de la clínica (cargando su inventario por primera vez): llenar productos
   el mismo token de Facturación; sin token, sin cupo o sin internet se escribe a mano). No pisa lo
   escrito a mano. Si el celular ya es de otro cliente, avisa con su ficha; no bloquea (puede ser un familiar).
   Al guardar se queda en la pantalla para registrar otro: «Registrados ahora (N)» arriba (con «En cola»),
-  formulario limpio (DNI y cursor en el número; la autorización de datos sin marcar) y «Terminar».
+  formulario limpio (DNI y cursor en el número) y «Terminar».
+  «El cliente autoriza el uso de sus datos» viene marcada: se le pregunta y se desmarca si no autoriza
+  (desmarcada no registra). Promociones: opcional, sin marcar.
 - **Editar cliente:** la factura se agrega con "+ Agregar RUC para facturas"; el RUC trae la razón social
   y la dirección en una tarjeta. El nombre del cliente no cambia.
   El DNI/RUC del cliente busca como en Nuevo cliente (al cambiarlo o al borrar el nombre): llena el nombre

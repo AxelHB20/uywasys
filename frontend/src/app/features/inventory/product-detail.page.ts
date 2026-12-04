@@ -66,6 +66,7 @@ import {
   costWithoutIgv,
 } from '../../shared/ui/igv-choice/igv-choice.component';
 import { BackLinkComponent } from '../../shared/ui/back-link/back-link.component';
+import { CapitalizeFirstDirective } from '../../shared/directives/capitalize-first.directive';
 
 const RECEIVED = new Intl.DateTimeFormat('es-PE', {
   timeZone: 'America/Lima',
@@ -89,6 +90,7 @@ const MOVEMENT_TONE: Record<MovementType, BadgeTone> = {
 @Component({
   selector: 'app-product-detail-page',
   imports: [
+    CapitalizeFirstDirective,
     BackLinkComponent,
     FechaPipe,
     ReactiveFormsModule,

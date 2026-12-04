@@ -8,7 +8,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 - **Nuevo cliente:** al guardar (o guardar y poner en cola) se queda en la pantalla:
   - Arriba, **«Registrados ahora (N)»** con el cliente, su mascota y «En cola» si se puso en cola; cada nombre abre su ficha.
   - El formulario queda limpio con DNI marcado y el cursor en el número.
-  - La autorización de datos vuelve a quedar sin marcar: cada cliente autoriza la suya.
+  - La autorización de datos viene **marcada** (también al limpiar para el siguiente): recepción le pregunta al cliente y la desmarca si no autoriza; desmarcada no deja registrar.
   - «Cancelar» pasa a **Terminar** (vuelve a Clientes).
   - Si no se pudo poner en cola, avisa y el cliente queda igual en la lista.
 - **Grooming → Nuevo ingreso** (entrando directo): al registrar se queda para la siguiente mascota:
@@ -21,6 +21,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
   - Al cambiar el documento, o al borrar el nombre, trae el nombre (lo que ya tiene la clínica o APISPERU).
   - Si ya había otro nombre escrito, no lo pisa: ofrece **Usar «NOMBRE»**.
   - Si el documento ya es de otro cliente, avisa con **Abrir su ficha** y no guarda.
+- **Nombres con mayúscula inicial (servicios, productos y mascotas):** si escriben «consulta general» o «wafles», al salir del campo queda **«Consulta general»** / **«Wafles»** (en Nuevo cliente, Cliente nuevo de la cola, agregar y editar mascota; y el servidor hace lo mismo, también al importar productos). Solo se corrige la primera letra cuando está en minúscula: «INYECTABLE ALERGIA» o «NexGard» no cambian. Al actualizar, los servicios, productos y mascotas que ya existen se corrigen una vez (migración); los comprobantes ya emitidos no cambian.
 - **Agregar producto sin stock:** en «Stock inicial» la cantidad **0** ya se acepta (antes bloqueaba sin decir por qué y obligaba a poner 1). Vacío o 0 = el producto se crea sin stock; un número negativo avisa «No puede ser negativo».
 - **Menú:** la sección se llama **Baños y cortes** y su opción **Grooming** (antes «Grooming › Tablero»), como el título de la pantalla. Sube justo debajo de Clientes (se entra a cada rato); después siguen Clínica, Caja y Gestión.
 

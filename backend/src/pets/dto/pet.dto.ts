@@ -13,7 +13,8 @@ import {
   ValidateIf,
 } from 'class-validator';
 import type { PetSex, Species } from '../../generated/prisma/enums.js';
-import { emptyToNull, trim } from '../../common/validators/peru.js';
+import { trimCapitalized } from '../../common/text/capitalize.js';
+import { emptyToNull } from '../../common/validators/peru.js';
 
 export const SPECIES: Species[] = [
   'DOG',
@@ -31,7 +32,7 @@ const notNull = (_: unknown, value: unknown) =>
   value !== null && value !== undefined;
 
 export class CreatePetDto {
-  @Transform(trim)
+  @Transform(trimCapitalized)
   @IsString({ message: 'Ingresa el nombre de la mascota' })
   @Length(1, 60, {
     message: 'El nombre de la mascota admite hasta 60 caracteres',
@@ -111,7 +112,7 @@ export class CreatePetDto {
 }
 
 export class UpdatePetDto {
-  @Transform(trim)
+  @Transform(trimCapitalized)
   @IsOptional()
   @IsString({ message: 'Ingresa el nombre de la mascota' })
   @Length(1, 60, {

@@ -22,6 +22,7 @@ import type {
   IgvAffectation,
   ProductCategory,
 } from '../../generated/prisma/enums.js';
+import { trimCapitalized } from '../../common/text/capitalize.js';
 import { emptyToNull, trim } from '../../common/validators/peru.js';
 
 export const CATEGORIES: ProductCategory[] = [
@@ -190,7 +191,7 @@ export class InitialStockDto {
 }
 
 export class CreateProductDto extends ProductFields {
-  @Transform(trim)
+  @Transform(trimCapitalized)
   @IsString({ message: 'Ingresa el nombre del producto' })
   @Length(2, 120, { message: 'El nombre debe tener entre 2 y 120 caracteres' })
   name: string;
@@ -215,7 +216,7 @@ export class CreateProductDto extends ProductFields {
 }
 
 export class UpdateProductDto extends ProductFields {
-  @Transform(trim)
+  @Transform(trimCapitalized)
   @IsOptional()
   @IsString()
   @Length(2, 120, { message: 'El nombre debe tener entre 2 y 120 caracteres' })

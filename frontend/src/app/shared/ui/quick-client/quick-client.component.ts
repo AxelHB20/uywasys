@@ -34,6 +34,7 @@ import {
 import { apiErrorMessage } from '../../utils/validators';
 import { IconComponent } from '../icon/icon.component';
 import { ModalComponent } from '../modal/modal.component';
+import { CapitalizeFirstDirective } from '../../directives/capitalize-first.directive';
 
 type DocChoice = DocumentType | 'NONE';
 const DOC_CHOICES: DocChoice[] = ['DNI', 'CE', 'RUC', 'PASSPORT', 'NONE'];
@@ -53,7 +54,7 @@ export interface QuickClientResult {
  */
 @Component({
   selector: 'app-quick-client',
-  imports: [ReactiveFormsModule, ModalComponent, IconComponent],
+  imports: [ReactiveFormsModule, ModalComponent, IconComponent, CapitalizeFirstDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-modal
@@ -189,6 +190,7 @@ export interface QuickClientResult {
               <input
                 [id]="uid + '-pet'"
                 formControlName="name"
+                appCapitalizeFirst
                 class="field-input"
                 autocomplete="off"
                 maxlength="60"

@@ -35,6 +35,7 @@ import { apiErrorMessage, maxDecimals } from '../../shared/utils/validators';
 import { BackLinkComponent } from '../../shared/ui/back-link/back-link.component';
 import { formatQty, money, unitLabel } from '../../shared/utils/stock';
 import { normalizeText } from '../../shared/catalog/catalog-options';
+import { CapitalizeFirstDirective } from '../../shared/directives/capitalize-first.directive';
 
 type PresentationForm = FormGroup<{
   name: FormControl<string>;
@@ -107,6 +108,7 @@ interface Added {
 @Component({
   selector: 'app-new-product-page',
   imports: [
+    CapitalizeFirstDirective,
     BackLinkComponent,
     ReactiveFormsModule,
     RouterLink,

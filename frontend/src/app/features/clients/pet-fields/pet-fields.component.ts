@@ -7,11 +7,12 @@ import { SEX_LABELS, SPECIES, SPECIES_LABELS } from '../../../core/services/clie
 import { IconComponent } from '../../../shared/ui/icon/icon.component';
 import { toIsoDate } from '../../../shared/utils/pet-age';
 import { PetForm } from './pet-form';
+import { CapitalizeFirstDirective } from '../../../shared/directives/capitalize-first.directive';
 
 /** Campos de una mascota. Se usa en el registro rápido y en el modal de la ficha. */
 @Component({
   selector: 'app-pet-fields',
-  imports: [ReactiveFormsModule, IconComponent],
+  imports: [ReactiveFormsModule, IconComponent, CapitalizeFirstDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pet-fields.component.html',
 })
