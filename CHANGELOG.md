@@ -6,8 +6,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ### Caja: cobro de otro día y cuentas atrasadas (8 dic)
 - **Cobro de otro día** (en «Cobrar» y en «Venta de mostrador», el mismo panel): si una venta de ayer o anteayer no se registró, la boleta o factura puede salir con esa fecha.
-  - Junto a «Comprobante» hay una pastilla **«📅 Hoy 08/12»**. Al tocarla se abre en **Ayer** y se puede elegir **Anteayer**; tocarla otra vez vuelve a hoy.
-  - El botón dice **«Cobrar S/ … · boleta del 07/12»** y encima: «La boleta sale con fecha 07/12. El dinero entra en la caja abierta, como siempre».
+  - Junto a «Comprobante» hay una pastilla **«📅 Hoy 08/12»** que abre el panel (con una animación corta; sin movimiento si el equipo tiene «reducir movimiento»). Elegir **Ayer** o **Anteayer** lo aplica y cierra el panel, para que «Recibido» quede a la vista; la pastilla queda en azul («Ayer 07/12») y mide siempre lo mismo, así no salta de línea. **Hoy** vuelve al cobro normal.
+  - El botón dice **«Cobrar S/ …»** y debajo **«boleta del 07/12»**; encima, una línea: «El dinero entra en la caja abierta, como siempre».
   - Solo hasta anteayer: SUNAT recibe hasta 3 días después de la fecha y 2 deja margen para reintentos. Más atrás se cobra con fecha de hoy (lo dice el panel).
   - Con fecha del mes anterior avisa que ese mes puede estar declarado. La nota de venta no lleva fecha (no va a SUNAT).
   - Sin motivo. Queda en **Actividad** (Para revisar → Facturación): «Emitió un comprobante con fecha anterior», con el comprobante y la fecha.

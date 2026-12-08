@@ -1197,11 +1197,11 @@
         <button
           docAside
           type="button"
-          class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[13px] whitespace-nowrap ring-1 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-anil-600 motion-reduce:transition-none pointer-coarse:h-11"
+          class="inline-flex h-8 min-w-[9.75rem] cursor-pointer items-center justify-center gap-1 rounded-full px-2.5 text-[13px] font-medium tabular-nums whitespace-nowrap ring-1 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-anil-600 motion-reduce:transition-none pointer-coarse:h-11"
           [class]="
             backdated()
-              ? 'bg-anil-50 font-semibold text-anil-800 ring-anil-500'
-              : 'bg-white font-medium text-slate-700 ring-slate-300 hover:bg-slate-100'
+              ? 'bg-anil-50 text-anil-800 ring-anil-500'
+              : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-100'
           "
           [attr.aria-expanded]="issueOpen()"
           [attr.aria-controls]="prefix + '-issue-panel'"
@@ -1212,8 +1212,9 @@
             issueDay().label.toLowerCase() +
             ' ' +
             issueDay().short +
-            (issueOpen() ? '. Volver a hoy' : '. Cambiar')
+            (issueOpen() ? '. Cerrar' : '. Cambiar')
           "
+          [id]="prefix + '-issue-chip'"
           [attr.data-testid]="prefix + '-issue-chip'"
           (click)="toggleIssueDate()"
         >
@@ -1226,7 +1227,7 @@
     @if (canBackdate() && issueOpen()) {
       <div
         [id]="prefix + '-issue-panel'"
-        class="space-y-2.5 rounded-xl bg-white p-3 ring-1 ring-anil-200"
+        class="banner-in space-y-2.5 rounded-xl bg-white p-3 ring-1 ring-anil-200"
       >
         <fieldset>
           <legend class="text-[13px] font-semibold text-slate-900">
@@ -1242,7 +1243,7 @@
                   [name]="prefix + '-issue-day'"
                   [value]="i"
                   [checked]="issueIndex() === i"
-                  (change)="pickIssueDay(i)"
+                  (change)="pickIssueDay(i, prefix)"
                 />
                 <span
                   class="flex min-h-12 flex-col items-center justify-center rounded-lg bg-white text-slate-700 ring-1 ring-slate-300 transition-colors duration-150 peer-checked:text-anil-900 peer-checked:ring-2 peer-checked:ring-anil-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-anil-600 hover:bg-slate-50 motion-reduce:transition-none"
@@ -1254,24 +1255,24 @@
             }
           </div>
         </fieldset>
-        @if (issueMonth(); as month) {
-          <p
-            role="status"
-            class="flex items-start gap-2 rounded-lg bg-maiz-100 px-3 py-2 text-[13px] text-amber-900"
-          >
-            <app-icon name="alert" class="mt-0.5 size-4 shrink-0" />
-            <span
-              ><span class="font-semibold">Saldrá con fecha de {{ month }}.</span> Ese mes puede
-              estar declarado: confírmalo con tu contador.</span
-            >
-          </p>
-        }
         <p class="text-xs leading-relaxed text-slate-600">
-          ¿Es de hace más de 2 días? Cóbralo con fecha de hoy: SUNAT no acepta fechas más antiguas.
+          Más de 2 días: va con fecha de hoy (SUNAT no acepta más).
         </p>
       </div>
     }
-    @if (issueOpen() && documentValue() === 'NOTE') {
+    @if (issueMonth(); as month) {
+      <p
+        role="status"
+        class="flex items-start gap-2 rounded-lg bg-maiz-100 px-3 py-2 text-[13px] text-amber-900"
+      >
+        <app-icon name="alert" class="mt-0.5 size-4 shrink-0" />
+        <span
+          ><span class="font-semibold">Saldrá con fecha de {{ month }}.</span> Ese mes puede estar
+          declarado: confírmalo con tu contador.</span
+        >
+      </p>
+    }
+    @if ((issueOpen() || issueIndex() > 0) && documentValue() === 'NOTE') {
       <p class="-mt-2 text-xs text-slate-600">
         La nota de venta no va a SUNAT: sale con la fecha de hoy.
       </p>
@@ -1293,8 +1294,7 @@
     @if (backdated()) {
       <p role="status" class="mb-2 flex items-start gap-1.5 text-xs text-anil-800">
         <app-icon name="info" class="mt-px size-3.5 shrink-0" />
-        La {{ docWord() }} sale con fecha {{ issueDay().short }}. El dinero entra en la caja
-        abierta, como siempre.
+        El dinero entra en la caja abierta, como siempre.
       </p>
     }
     <button

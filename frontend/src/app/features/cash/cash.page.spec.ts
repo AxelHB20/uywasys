@@ -765,7 +765,7 @@ describe('CashPage (caja)', () => {
     req.flush({ id: 50, code: 'NV-000003', document: { code: 'F001-00000001' } });
   });
 
-  it('cobro de otro día: la pastilla de fecha abre en "Ayer" y la boleta sale con esa fecha', async () => {
+  it('cobro de otro día: elegir el día cierra el panel y la boleta sale con esa fecha', async () => {
     const fixture = render(session, {
       enabled: true,
       provider: 'SIMULATED',
@@ -785,26 +785,30 @@ describe('CashPage (caja)', () => {
       return { iso: iso.slice(0, 10), short: `${iso.slice(8, 10)}/${iso.slice(5, 7)}` };
     };
     const chip = dialog.querySelector<HTMLButtonElement>('[data-testid="collect-issue-chip"]')!;
-    expect(chip.textContent!.replace(/\s+/g, ' ').trim()).toBe(`Hoy ${day(0).short}`);
+    const chipText = () => chip.textContent!.replace(/\s+/g, ' ').trim();
+    expect(chipText()).toBe(`Hoy ${day(0).short}`);
     expect(chip.getAttribute('aria-expanded')).toBe('false');
     expect(dialog.querySelector('#collect-issue-panel')).toBeNull();
 
+    // Abrir no cambia la fecha: sigue "Hoy" hasta elegir otro día
     chip.click();
     fixture.detectChanges();
     expect(chip.getAttribute('aria-expanded')).toBe('true');
-    expect(chip.textContent).toContain(`Ayer ${day(1).short}`);
     const radios = [
       ...dialog.querySelectorAll<HTMLInputElement>('input[name="collect-issue-day"]'),
     ];
-    expect(radios.map((r) => r.checked)).toEqual([false, true, false]);
-    expect(button(dialog, 'Cobrar S/').textContent).toContain(`boleta del ${day(1).short}`);
-    expect(dialog.textContent).toContain('El dinero entra en la caja abierta');
-    expect(dialog.textContent).toContain('SUNAT no acepta fechas más antiguas');
+    expect(radios.map((r) => r.checked)).toEqual([true, false, false]);
+    expect(dialog.textContent).toContain('SUNAT no acepta más');
 
-    // Anteayer
+    // Anteayer: se aplica, el panel se cierra y la pastilla y el botón lo dicen
     radios[2].click();
     fixture.detectChanges();
+    await tick();
+    expect(dialog.querySelector('#collect-issue-panel')).toBeNull();
+    expect(chipText()).toBe(`Anteayer ${day(2).short}`);
+    expect(document.activeElement).toBe(chip);
     expect(button(dialog, 'Cobrar S/').textContent).toContain(`boleta del ${day(2).short}`);
+    expect(dialog.textContent).toContain('El dinero entra en la caja abierta');
     button(dialog, 'Exacto').click();
     fixture.detectChanges();
     button(dialog, 'Cobrar S/').click();
@@ -813,7 +817,7 @@ describe('CashPage (caja)', () => {
     req.flush({ id: 50, code: 'NV-000003', document: { code: 'B001-00000001' } });
   });
 
-  it('cobro de otro día: la nota de venta no lleva fecha y cerrar la pastilla vuelve a hoy', async () => {
+  it('cobro de otro día: la nota de venta no lleva fecha y elegir "Hoy" vuelve al cobro normal', async () => {
     const fixture = render(session, {
       enabled: true,
       provider: 'SIMULATED',
@@ -830,7 +834,12 @@ describe('CashPage (caja)', () => {
     const dialog = el.querySelector('dialog[open]')!;
     const chip = () =>
       dialog.querySelector<HTMLButtonElement>('[data-testid="collect-issue-chip"]');
+    const days = () => [
+      ...dialog.querySelectorAll<HTMLInputElement>('input[name="collect-issue-day"]'),
+    ];
     chip()!.click();
+    fixture.detectChanges();
+    days()[1].click(); // Ayer
     fixture.detectChanges();
     dialog.querySelector<HTMLButtonElement>('[role="radio"][data-value="NOTE"]')!.click();
     fixture.detectChanges();
@@ -841,9 +850,13 @@ describe('CashPage (caja)', () => {
     expect(button(dialog, 'Cobrar S/').textContent).not.toContain('del');
     dialog.querySelector<HTMLButtonElement>('[role="radio"][data-value="BOLETA"]')!.click();
     fixture.detectChanges();
-    chip()!.click(); // cerrar = volver a hoy
+    expect(button(dialog, 'Cobrar S/').textContent).toContain('boleta del');
+    chip()!.click();
+    fixture.detectChanges();
+    days()[0].click(); // Hoy
     fixture.detectChanges();
     expect(dialog.querySelector('#collect-issue-panel')).toBeNull();
+    expect(button(dialog, 'Cobrar S/').textContent).not.toContain('del');
     button(dialog, 'Exacto').click();
     fixture.detectChanges();
     button(dialog, 'Cobrar S/').click();

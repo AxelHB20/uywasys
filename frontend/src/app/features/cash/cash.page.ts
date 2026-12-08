@@ -184,9 +184,8 @@ export class CashPage {
   protected readonly canBackdate = computed(
     () => !!this.billingStatus()?.enabled && this.documentValue() !== 'NOTE',
   );
-  protected readonly backdated = computed(
-    () => this.canBackdate() && this.issueOpen() && this.issueIndex() > 0,
-  );
+  /** La fecha elegida queda aunque el panel se cierre: la pastilla y el botón la muestran */
+  protected readonly backdated = computed(() => this.canBackdate() && this.issueIndex() > 0);
   protected readonly issueDay = computed(
     () => this.issueDays()[this.backdated() ? this.issueIndex() : 0],
   );
@@ -942,15 +941,19 @@ export class CashPage {
     this.issueIndex.set(0);
   }
 
-  /** La pastilla de fecha: abre en "Ayer"; cerrarla vuelve a hoy */
+  /** La pastilla abre o cierra el panel; la fecha elegida no cambia */
   protected toggleIssueDate(): void {
-    const open = !this.issueOpen();
-    this.issueOpen.set(open);
-    this.issueIndex.set(open ? 1 : 0);
+    this.issueOpen.update((open) => !open);
   }
 
-  protected pickIssueDay(index: number): void {
+  /**
+   * Elegir el día lo aplica y cierra el panel (así "Recibido" vuelve a la vista); el foco vuelve
+   * a la pastilla, que ya dice la fecha elegida. "Hoy" deja el cobro normal.
+   */
+  protected pickIssueDay(index: number, prefix: string): void {
     this.issueIndex.set(index);
+    this.issueOpen.set(false);
+    queueMicrotask(() => document.getElementById(`${prefix}-issue-chip`)?.focus());
   }
 
   /** Lo que va al servidor: la fecha solo si es otro día */
