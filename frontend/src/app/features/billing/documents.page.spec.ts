@@ -14,6 +14,7 @@ const doc = (over: Partial<DocumentSummary>): DocumentSummary => ({
   type: 'BOLETA',
   code: 'B001-00000001',
   issueDate: thisMonth,
+  registeredAt: `${over.issueDate ?? thisMonth}T17:00:00.000Z`,
   customerDocType: '1',
   customerDocNumber: '45678912',
   customerName: 'Rosa Peña',
@@ -131,6 +132,22 @@ describe('DocumentsPage (comprobantes)', () => {
     // Simulado o no, el verde es solo para "Aceptado por SUNAT"; el filtro de tipo no son pestañas
     expect(el.querySelector('[role="tab"]')).toBeNull();
     expect(el.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('Todos');
+  });
+
+  it('cobro de otro día: junto a la fecha de emisión dice cuándo se registró', async () => {
+    const el: HTMLElement = (
+      await render('CASHIER', [
+        doc({
+          id: 9,
+          code: 'B001-00000009',
+          issueDate: '2026-12-07',
+          registeredAt: '2026-12-08T15:42:00.000Z',
+        }),
+      ])
+    ).nativeElement;
+    const text = el.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('07/12/2026 · registrado el 08/12');
+    expect(text.match(/registrado el/g)).toHaveLength(1);
   });
 
   it('rechazado por SUNAT: la caja lo corrige con el DNI y se emite otro comprobante', async () => {

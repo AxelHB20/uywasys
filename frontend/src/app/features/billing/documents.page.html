@@ -22,6 +22,8 @@
     }
   </div>
 
+  <app-billing-tabs />
+
   @if (sunat(); as s) {
     @if (!s.enabled) {
       <div class="card flex flex-wrap items-center gap-4 p-5">
@@ -31,8 +33,7 @@
         <div class="min-w-0 flex-1">
           <p class="font-medium text-slate-900">La facturación electrónica no está activada</p>
           <p class="text-sm text-slate-600">
-            Mientras tanto, cada cobro emite una nota de venta interna, que no es comprobante de
-            pago.
+            Mientras tanto, cada cobro emite una nota de venta, que no es comprobante de pago.
           </p>
         </div>
         @if (isSupport()) {
@@ -320,8 +321,16 @@
                     >{{ typeLabels[d.type] }}</span
                   >
                 </p>
-                <p class="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
-                  {{ d.issueDate | fecha: 'calendar' }}
+                <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+                  <span
+                    >{{ d.issueDate | fecha: 'calendar' }}
+                    @if (isBackdated(d.issueDate, d.registeredAt)) {
+                      ·
+                      <span class="font-medium text-anil-700"
+                        >registrado el {{ dayMonth(d.registeredAt) }}</span
+                      >
+                    }
+                  </span>
                   <!-- Celular: el tipo junto a la fecha, así el número no se parte -->
                   <span
                     class="rounded-md px-1.5 py-0.5 text-[11px] font-semibold md:hidden"

@@ -19,6 +19,43 @@ export const PAYMENT_METHODS = Object.keys(METHOD_LABELS) as PaymentMethod[];
 /** Llevan código de operación (opcional: el dueño no siempre lo tiene) */
 export const NEEDS_CODE: PaymentMethod[] = ['YAPE', 'PLIN', 'TRANSFER'];
 
+/** Nota de venta: cobro sin boleta ni factura (no va a SUNAT) */
+export interface SaleNote {
+  id: number;
+  code: string;
+  createdAt: string;
+  client: {
+    id: number;
+    name: string;
+    docType: string | null;
+    docNumber: string | null;
+    walkIn: boolean;
+  };
+  total: number;
+  voided: boolean;
+  cashier: string;
+  methods: PaymentMethod[];
+}
+
+export interface SaleNotesPage {
+  items: SaleNote[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Las vigentes del filtro (sin anuladas) */
+  activeCount: number;
+  activeTotal: number;
+  voidedCount: number;
+  voidedTotal: number;
+}
+
+export interface SaleNoteFilters {
+  q?: string;
+  from?: string | null;
+  to?: string | null;
+  page?: number;
+}
+
 export interface PaymentInput {
   method: PaymentMethod;
   amount: number;
@@ -135,6 +172,7 @@ export interface ReceiptTicket {
     docType: string | null;
     docNumber: string | null;
     walkIn: boolean;
+    phone: string | null;
   };
   cashier: string;
   register: string;

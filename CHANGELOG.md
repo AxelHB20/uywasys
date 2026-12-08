@@ -4,6 +4,19 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Caja: cobro de otro día y cuentas atrasadas (8 dic)
+- **Cobro de otro día** (en «Cobrar» y en «Venta de mostrador», el mismo panel): si una venta de ayer o anteayer no se registró, la boleta o factura puede salir con esa fecha.
+  - Junto a «Comprobante» hay una pastilla **«📅 Hoy 08/12»**. Al tocarla se abre en **Ayer** y se puede elegir **Anteayer**; tocarla otra vez vuelve a hoy.
+  - El botón dice **«Cobrar S/ … · boleta del 07/12»** y encima: «La boleta sale con fecha 07/12. El dinero entra en la caja abierta, como siempre».
+  - Solo hasta anteayer: SUNAT recibe hasta 3 días después de la fecha y 2 deja margen para reintentos. Más atrás se cobra con fecha de hoy (lo dice el panel).
+  - Con fecha del mes anterior avisa que ese mes puede estar declarado. La nota de venta no lleva fecha (no va a SUNAT).
+  - Sin motivo. Queda en **Actividad** (Para revisar → Facturación): «Emitió un comprobante con fecha anterior», con el comprobante y la fecha.
+  - El servidor valida igual (solo ayer o anteayer; nunca con nota de venta).
+- **Ticket:** con fecha anterior muestra «Fecha de emisión» y «Registrado» (cuándo se cobró). **A4:** el pie dice «Registrado el…» en vez de «Emitido el…». **Comprobantes:** «07/12/2026 · registrado el 08/12».
+- **Por cobrar:** las cuentas con más de 2 días sin cobrar tienen un aviso arriba («N cuentas tienen más de 2 días sin cobrar. Si ya pagaron, la boleta sale con la fecha de hoy»), con «Ver solo esas»; cada una dice «hace N días · desde dd/mm». Al cerrar caja, una línea las recuerda (no impide cerrar).
+- **Facturación detenida o sin conexión:** el aviso dice hasta cuándo SUNAT recibe el comprobante más antiguo en cola.
+- Contraste: el aviso «Para anular este cobro…» del ticket y el monto tachado de un cobro anulado en Movimientos.
+
 ### Nuevo cliente y Nuevo ingreso: registrar varios seguidos (3 dic)
 - **Nuevo cliente:** al guardar (o guardar y poner en cola) se queda en la pantalla:
   - Arriba, **«Registrados ahora (N)»** con el cliente, su mascota y «En cola» si se puso en cola; cada nombre abre su ficha.
@@ -22,6 +35,11 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
   - Si ya había otro nombre escrito, no lo pisa: ofrece **Usar «NOMBRE»**.
   - Si el documento ya es de otro cliente, avisa con **Abrir su ficha** y no guarda.
 - **Nombres con mayúscula inicial (servicios, productos y mascotas):** si escriben «consulta general» o «wafles», al salir del campo queda **«Consulta general»** / **«Wafles»** (en Nuevo cliente, Cliente nuevo de la cola, agregar y editar mascota; y el servidor hace lo mismo, también al importar productos). Solo se corrige la primera letra cuando está en minúscula: «INYECTABLE ALERGIA» o «NexGard» no cambian. Al actualizar, los servicios, productos y mascotas que ya existen se corrigen una vez (migración); los comprobantes ya emitidos no cambian.
+- **Notas de venta en Comprobantes:** pestañas **Comprobantes SUNAT | Notas de venta**. Se llama «Nota de venta» en todas partes (antes «Nota de venta interna»: en SUNAT «venta interna» es un tipo de operación de boletas y facturas); el pie dice «Documento interno de la clínica. No es comprobante de pago.».
+  - Notas de venta: los cobros sin boleta ni factura, para buscarlas (NV-000123, cliente o DNI) y reimprimirlas aunque la caja ya se haya cerrado. Mismos periodos que SUNAT, tarjetas «Notas de venta» y «Anuladas» (sin «Ventas netas»: eso es solo lo declarado), lista con quién cobró, cómo pagó y la etiqueta «Anulada».
+  - **A4 de nota de venta** con PDF y WhatsApp: mismo diseño que la boleta, pero «Nota de venta» en el recuadro, solo el total (sin IGV ni QR ni textos de SUNAT), abono con pagado y saldo, sello «Anulada» con motivo y el pie «Documento interno de la clínica. No es comprobante de pago».
+  - **Ticket de nota de venta:** solo el total (sin desglose de IGV; el precio ya lo incluye) y botón A4 / PDF · WhatsApp. El saldo de «Cliente varios» ya no sale en su ticket (junta ventas de distintas personas).
+  - La pestaña SUNAT, el Excel del contador, Caja, reportes y SUNAT no cambian. Sin cambios en la base de datos (solo consultas de lectura).
 - **Agregar producto sin stock:** en «Stock inicial» la cantidad **0** ya se acepta (antes bloqueaba sin decir por qué y obligaba a poner 1). Vacío o 0 = el producto se crea sin stock; un número negativo avisa «No puede ser negativo».
 - **Menú:** la sección se llama **Baños y cortes** y su opción **Grooming** (antes «Grooming › Tablero»), como el título de la pantalla. Sube justo debajo de Clientes (se entra a cada rato); después siguen Clínica, Caja y Gestión.
 

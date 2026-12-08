@@ -69,6 +69,7 @@ export const REVIEW_KINDS = {
     'billing.token_update',
     'billing.reissue',
     'billing.to_factura',
+    'billing.backdated',
   ],
   people: [
     'user.deactivate',

@@ -26,6 +26,8 @@ import {
   MAX_CHARGE_ITEMS,
 } from '../../visits/dto/charge.dto.js';
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 export const PAYMENT_METHODS: PaymentMethod[] = [
   'CASH',
   'YAPE',
@@ -102,6 +104,11 @@ export class CollectDto {
   @Type(() => BuyerDto)
   buyer?: BuyerDto;
 
+  /** Fecha de emisión si la venta fue ayer o anteayer y no se registró (AAAA-MM-DD); sin ella, hoy */
+  @IsOptional()
+  @Matches(DAY, { message: 'Fecha de emisión en formato AAAA-MM-DD' })
+  issueDate?: string;
+
   @IsInt({ message: 'Elige el cliente' })
   @Min(1)
   clientId: number;
@@ -165,6 +172,11 @@ export class CounterSaleDto {
   @ValidateNested()
   @Type(() => BuyerDto)
   buyer?: BuyerDto;
+
+  /** Fecha de emisión si la venta fue ayer o anteayer y no se registró (AAAA-MM-DD); sin ella, hoy */
+  @IsOptional()
+  @Matches(DAY, { message: 'Fecha de emisión en formato AAAA-MM-DD' })
+  issueDate?: string;
 
   /** Sin cliente = "Cliente varios" */
   @IsOptional()
@@ -260,14 +272,35 @@ export class CashVoidDto {
   registerId?: number;
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
 export class SalesReportQuery {
   @Matches(DAY, { message: 'Fecha inicial en formato AAAA-MM-DD' })
   from: string;
 
   @Matches(DAY, { message: 'Fecha final en formato AAAA-MM-DD' })
   to: string;
+}
+
+/** Notas de venta (cobros sin boleta ni factura): solo lectura */
+export class SaleNotesQuery {
+  /** NV-000123, nombre o documento del cliente */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  q?: string;
+
+  @IsOptional()
+  @Matches(DAY, { message: 'Fecha inicial en formato AAAA-MM-DD' })
+  from?: string;
+
+  @IsOptional()
+  @Matches(DAY, { message: 'Fecha final en formato AAAA-MM-DD' })
+  to?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
 }
 
 export class SessionsQuery {

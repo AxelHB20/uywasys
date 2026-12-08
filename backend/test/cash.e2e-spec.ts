@@ -262,7 +262,7 @@ describe('Caja: sesiones, cobros, mostrador, egresos y arqueo (e2e)', () => {
     ids.receipt = res.body.id;
     expect(res.body).toMatchObject({
       code: 'NV-000001',
-      legend: 'Nota de venta interna — no es comprobante de pago',
+      legend: 'Documento interno de la clínica. No es comprobante de pago.',
       register: 'Caja principal',
       client: { name: 'Rosa Quispe', walkIn: false },
       totals: { paid: 80, change: 50, balance: 75 },
@@ -524,6 +524,43 @@ describe('Caja: sesiones, cobros, mostrador, egresos y arqueo (e2e)', () => {
       ['CASH', 50],
       ['YAPE', 30],
     ]);
+  });
+
+  it('notas de venta: lista de solo lectura, con búsqueda; las anuladas salen marcadas y no suman', async () => {
+    for (const who of ['vet', 'groomer'])
+      await http()
+        .get('/api/cash/receipts')
+        .set('Cookie', cookies[who])
+        .expect(403);
+    const res = await http()
+      .get('/api/cash/receipts')
+      .set('Cookie', cookies.cashier)
+      .expect(200);
+    const voided = res.body.items.find(
+      (r: { id: number }) => r.id === ids.receipt,
+    );
+    expect(voided).toMatchObject({
+      voided: true,
+      code: expect.stringMatching(/^NV-\d{6}$/),
+    });
+    const active = res.body.items.filter((r: { voided: boolean }) => !r.voided);
+    expect(res.body.activeCount).toBe(active.length);
+    expect(res.body.activeTotal).toBe(
+      active.reduce((sum: number, r: { total: number }) => sum + r.total, 0),
+    );
+    expect(res.body.voidedCount).toBe(res.body.items.length - active.length);
+    expect(res.body.voidedTotal).toBe(voided.total);
+    const byCode = await http()
+      .get(`/api/cash/receipts?q=${encodeURIComponent(voided.code)}`)
+      .set('Cookie', cookies.cashier)
+      .expect(200);
+    expect(byCode.body.items.map((r: { id: number }) => r.id)).toEqual([
+      ids.receipt,
+    ]);
+    await http()
+      .get('/api/cash/receipts?from=2026-02-30x')
+      .set('Cookie', cookies.cashier)
+      .expect(400);
   });
 
   it('la campana avisa a la caja si quedó abierta desde otro día', async () => {

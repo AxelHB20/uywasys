@@ -24,8 +24,10 @@ import {
 import { BillingService } from '../../core/services/billing.service';
 import { ReportPreset, reportRange } from '../../core/services/reports.models';
 import { FechaPipe } from '../../shared/pipes/fecha.pipe';
+import { dayMonth, isBackdated } from '../../shared/utils/dates';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { ModalComponent } from '../../shared/ui/modal/modal.component';
+import { BillingTabsComponent } from './billing-tabs.component';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { limaDate } from '../../shared/utils/records';
 import { money } from '../../shared/utils/stock';
@@ -42,9 +44,10 @@ type StatusFilter = NonNullable<DocumentFilters['status']>;
 const oneOf = <T extends string>(value: string | null, allowed: readonly T[]): T | null =>
   allowed.includes(value as T) ? (value as T) : null;
 const isDay = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
-type Period = Extract<ReportPreset, 'today' | 'last7' | 'month' | 'lastMonth'> | 'all' | 'custom';
+export type Period =
+  Extract<ReportPreset, 'today' | 'last7' | 'month' | 'lastMonth'> | 'all' | 'custom';
 
-const PERIODS: { value: Period; label: string }[] = [
+export const PERIODS: { value: Period; label: string }[] = [
   { value: 'today', label: 'Hoy' },
   { value: 'last7', label: '7 días' },
   { value: 'month', label: 'Este mes' },
@@ -121,12 +124,15 @@ const TYPE_STYLE: Record<DocumentType, string> = {
     FechaPipe,
     IconComponent,
     ModalComponent,
+    BillingTabsComponent,
     BuyerFieldsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './documents.page.html',
 })
 export class DocumentsPage {
+  protected readonly isBackdated = isBackdated;
+  protected readonly dayMonth = dayMonth;
   private readonly billing = inject(BillingService);
   private readonly toast = inject(ToastService);
   protected readonly isAdmin = inject(SessionService).isAdmin;

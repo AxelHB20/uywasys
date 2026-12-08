@@ -113,6 +113,8 @@ export interface DocumentSummary {
   type: 'BOLETA' | 'FACTURA' | 'CREDIT_NOTE';
   code: string;
   issueDate: string;
+  /** Cuándo se registró en el sistema (otro día que issueDate = cobro de otro día) */
+  registeredAt: Date;
   customerDocType: string;
   customerDocNumber: string;
   customerName: string;
@@ -237,6 +239,7 @@ const SUMMARY_SELECT = {
   series: true,
   number: true,
   issueDate: true,
+  createdAt: true,
   customerDocType: true,
   customerDocNumber: true,
   customerName: true,
@@ -271,6 +274,7 @@ const toSummary = (d: SummaryRow): DocumentSummary => ({
   type: d.type,
   code: documentCode(d.series, d.number),
   issueDate: fromDbDate(d.issueDate) ?? '',
+  registeredAt: d.createdAt,
   customerDocType: d.customerDocType,
   customerDocNumber: d.customerDocNumber,
   customerName: d.customerName,
@@ -767,6 +771,8 @@ export class BillingService {
     receiptId: number,
     kind: 'BOLETA' | 'FACTURA',
     buyer?: BuyerDto | null,
+    /** Cobro de otro día (ya validado en caja); sin ella, hoy */
+    issueDate?: string | null,
   ): Promise<number> {
     const settings = await tx.billingSettings.findUnique({
       where: { clinicId: actor.clinicId },
@@ -836,7 +842,7 @@ export class BillingService {
         type: kind,
         series,
         number: await reserveNumbers(tx, actor.clinicId, `cpe:${series}`),
-        issueDate: toDbDate(clinicDay(receipt.clinic.timezone)),
+        issueDate: toDbDate(issueDate ?? clinicDay(receipt.clinic.timezone)),
         customerDocType: customer.docType,
         customerDocNumber: customer.docNumber,
         customerName: customer.name.slice(0, 150),

@@ -66,7 +66,7 @@ import {
 } from '../../shared/ui/payment-lines/payment-lines.component';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { limaDate, relativeDay } from '../../shared/utils/records';
-import { limaToday } from '../../shared/utils/dates';
+import { dayMonth, limaToday } from '../../shared/utils/dates';
 import { formatQty, money, unitLabel } from '../../shared/utils/stock';
 import { TRANSPORT_MAX_PRICE } from '../../shared/ui/transport-fields/transport-fields.component';
 import { apiErrorMessage } from '../../shared/utils/validators';
@@ -162,8 +162,44 @@ export class CashPage {
   protected readonly documentChoice = new FormControl<DocumentChoice>('NOTE', {
     nonNullable: true,
   });
-  private readonly documentValue = toSignal(this.documentChoice.valueChanges, {
+  protected readonly documentValue = toSignal(this.documentChoice.valueChanges, {
     initialValue: this.documentChoice.value,
+  });
+  /**
+   * Cobro de otro día: si la venta fue ayer o anteayer y no se registró, la boleta o factura sale
+   * con esa fecha (SUNAT acepta hasta 3 días; 2 deja margen). El dinero entra en la caja abierta.
+   */
+  protected readonly issueOpen = signal(false);
+  protected readonly issueIndex = signal(0);
+  private readonly issueToday = signal(limaToday());
+  protected readonly issueDays = computed(() =>
+    ['Hoy', 'Ayer', 'Anteayer'].map((label, i) => {
+      const iso = new Date(Date.parse(this.issueToday()) - i * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      return { label, iso, short: `${iso.slice(8, 10)}/${iso.slice(5, 7)}` };
+    }),
+  );
+  /** Solo boleta o factura: la nota de venta no va a SUNAT */
+  protected readonly canBackdate = computed(
+    () => !!this.billingStatus()?.enabled && this.documentValue() !== 'NOTE',
+  );
+  protected readonly backdated = computed(
+    () => this.canBackdate() && this.issueOpen() && this.issueIndex() > 0,
+  );
+  protected readonly issueDay = computed(
+    () => this.issueDays()[this.backdated() ? this.issueIndex() : 0],
+  );
+  protected readonly docWord = computed(() =>
+    this.documentValue() === 'FACTURA' ? 'factura' : 'boleta',
+  );
+  /** La fecha elegida es del mes anterior (ese mes puede estar declarado) */
+  protected readonly issueMonth = computed(() => {
+    const day = this.issueDay().iso;
+    if (!this.backdated() || day.slice(0, 7) === this.issueToday().slice(0, 7)) return null;
+    return new Intl.DateTimeFormat('es-PE', { month: 'long', timeZone: 'UTC' }).format(
+      new Date(day),
+    );
   });
   /** Datos del comprador escritos en el cobro (RUC de la factura, DNI de la boleta de más de S/ 700) */
   protected readonly buyer = buyerForm();
@@ -264,11 +300,25 @@ export class CashPage {
     () => Math.round(this.pending().reduce((s, p) => s + p.balance * 100, 0)) / 100,
   );
   /** Búsqueda en "Por cobrar" (nombre del dueño o de la mascota, sin tildes) */
+  protected readonly dayMonth = dayMonth;
   protected readonly pendingQuery = signal('');
+  /**
+   * Cuentas con más de 2 días sin cobrar: si ya pagaron, la boleta ya no puede salir con la fecha
+   * de la venta (el cobro de otro día llega hasta anteayer). Se avisan para cobrarlas a tiempo.
+   */
+  protected readonly overduePending = computed(() =>
+    this.pending().filter((p) => this.pendingAge(p) > 2),
+  );
+  protected readonly overdueTotal = computed(
+    () => Math.round(this.overduePending().reduce((s, p) => s + p.balance * 100, 0)) / 100,
+  );
+  protected readonly overdueOnly = signal(false);
   protected readonly filteredPending = computed(() => {
     const q = plain(this.pendingQuery().trim());
-    if (!q) return this.pending();
-    return this.pending().filter((p) => plain(`${p.client.name} ${p.pets.join(' ')}`).includes(q));
+    const base =
+      this.overdueOnly() && this.overduePending().length ? this.overduePending() : this.pending();
+    if (!q) return base;
+    return base.filter((p) => plain(`${p.client.name} ${p.pets.join(' ')}`).includes(q));
   });
   /**
    * "De hoy" arriba (el último en terminar primero: suele ser quien está en el mostrador) y
@@ -293,8 +343,11 @@ export class CashPage {
   );
 
   /** Días desde una fecha ISO (para resaltar deudas antiguas) */
-  protected daysSince(iso: string): number {
-    return Math.floor((Date.now() - Date.parse(iso)) / 86_400_000);
+  /** Días de calendario (en Lima) desde lo más antiguo que debe: ayer = 1 */
+  protected pendingAge(p: PendingClient): number {
+    return Math.round(
+      (Date.parse(limaToday()) - Date.parse(limaToday(new Date(p.since)))) / 86_400_000,
+    );
   }
 
   /** "de ayer" / "del 12 nov. (hace 6 días)": de qué día es la caja abierta */
@@ -884,6 +937,25 @@ export class CashPage {
   /** Boleta por defecto si la clínica factura electrónicamente */
   private resetDocument(): void {
     this.documentChoice.setValue(this.billingStatus()?.enabled ? 'BOLETA' : 'NOTE');
+    this.issueToday.set(limaToday());
+    this.issueOpen.set(false);
+    this.issueIndex.set(0);
+  }
+
+  /** La pastilla de fecha: abre en "Ayer"; cerrarla vuelve a hoy */
+  protected toggleIssueDate(): void {
+    const open = !this.issueOpen();
+    this.issueOpen.set(open);
+    this.issueIndex.set(open ? 1 : 0);
+  }
+
+  protected pickIssueDay(index: number): void {
+    this.issueIndex.set(index);
+  }
+
+  /** Lo que va al servidor: la fecha solo si es otro día */
+  private issuePayload(): { issueDate?: string } {
+    return this.backdated() ? { issueDate: this.issueDay().iso } : {};
   }
 
   protected openCollect(clientId: number): void {
@@ -1063,6 +1135,7 @@ export class CashPage {
         payments: paymentsValue(this.payments),
         document: this.documentChoice.value,
         buyer: buyerPayload(this.buyer, this.collectBuyerMode(), acc.client.number !== 0),
+        ...this.issuePayload(),
       })
       .subscribe({
         next: (ticket) => {
@@ -1236,6 +1309,7 @@ export class CashPage {
         payments: paymentsValue(this.payments),
         document: this.documentChoice.value,
         buyer: buyerPayload(this.buyer, this.saleBuyerMode(), !!this.saleClient()),
+        ...this.issuePayload(),
       })
       .subscribe({
         next: ({ receipt, shortages }) => {

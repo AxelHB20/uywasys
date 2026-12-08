@@ -66,16 +66,12 @@ export function whatsappNumber(phone: string | null): string | null {
                 id="wa-phone-hint"
                 class="mt-1 text-xs"
                 [class.text-rose-700]="phoneError()"
-                [class.text-slate-500]="!phoneError()"
+                [class.text-slate-600]="!phoneError()"
               >
                 {{ phoneError() ?? 'Aunque no esté guardado' }}
               </p>
             </div>
-            <button
-              type="button"
-              class="btn btn-secondary"
-              (click)="openChat()"
-            >
+            <button type="button" class="btn btn-secondary" (click)="openChat()">
               <app-icon name="phone" class="size-4" /> Abrir chat de WhatsApp
             </button>
             <button

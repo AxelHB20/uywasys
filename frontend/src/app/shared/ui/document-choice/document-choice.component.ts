@@ -24,7 +24,7 @@ const DETAILS: Record<DocumentChoice, { icon: IconName; caption: string }> = {
   template: `
     @if (options().length > 1) {
       <div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1.5">
           <span id="document-choice-label" class="field-label">Comprobante</span>
           @if (simulated()) {
             <span
@@ -34,6 +34,8 @@ const DETAILS: Record<DocumentChoice, { icon: IconName; caption: string }> = {
               Simulación
             </span>
           }
+          <!-- Al lado del título: la fecha del comprobante en el cobro de la caja -->
+          <span class="ml-auto"><ng-content select="[docAside]" /></span>
         </div>
         @if (variant() === 'tabs') {
           <!-- Pestañas compactas (panel de cobro de la caja) -->

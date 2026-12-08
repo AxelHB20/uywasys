@@ -369,6 +369,13 @@ export const routes: Routes = [
         loadComponent: () => import('./features/cash/closing.page').then((m) => m.ClosingPage),
       },
       {
+        path: 'caja/tickets/:id/a4',
+        title: 'Nota de venta A4 · Uywa',
+        canActivate: [roleGuard('ADMIN', 'RECEPTION', 'CASHIER')],
+        loadComponent: () =>
+          import('./features/cash/sale-note-print.page').then((m) => m.SaleNotePrintPage),
+      },
+      {
         path: 'caja/tickets/:id',
         title: 'Ticket · Uywa',
         canActivate: [roleGuard('ADMIN', 'RECEPTION', 'CASHIER')],
@@ -387,6 +394,13 @@ export const routes: Routes = [
         canActivate: [roleGuard('ADMIN', 'RECEPTION', 'CASHIER')],
         loadComponent: () =>
           import('./features/billing/documents.page').then((m) => m.DocumentsPage),
+      },
+      {
+        path: 'comprobantes/notas-de-venta',
+        title: 'Notas de venta · Uywa',
+        canActivate: [roleGuard('ADMIN', 'RECEPTION', 'CASHIER')],
+        loadComponent: () =>
+          import('./features/billing/sale-notes.page').then((m) => m.SaleNotesPage),
       },
       {
         path: 'comprobantes/configuracion',

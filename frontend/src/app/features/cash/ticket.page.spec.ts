@@ -15,7 +15,7 @@ const ticket: ReceiptTicket = {
   createdAt: '2026-10-28T17:26:00Z',
   voidedAt: null,
   voidReason: null,
-  legend: 'Nota de venta interna — no es comprobante de pago',
+  legend: 'Documento interno de la clínica. No es comprobante de pago.',
   document: null,
   clinic: {
     name: 'Veterinaria Demo',
@@ -34,6 +34,7 @@ const ticket: ReceiptTicket = {
     docType: 'DNI',
     docNumber: '45678912',
     walkIn: false,
+    phone: null,
   },
   cashier: 'Ana',
   register: 'Caja principal',
@@ -98,7 +99,7 @@ describe('TicketPage', () => {
 
   afterEach(() => http.verify());
 
-  it('muestra el ticket con IGV, vuelto, saldo y la leyenda de nota interna', () => {
+  it('nota de venta: solo el total (sin IGV), vuelto, saldo, leyenda interna y botón A4', () => {
     const el: HTMLElement = render('CASHIER').nativeElement;
     const text = el.querySelector('.print-area')!.textContent!;
     for (const part of [
@@ -106,16 +107,18 @@ describe('TicketPage', () => {
       'RUC 20123456789',
       'DNI',
       '45678912',
-      'IGV 18 %',
-      'S/ 16.78',
       'Vuelto',
       'S/ 20.00',
       'Saldo pendiente',
       'S/ 30.00',
-      'no es comprobante de pago',
+      'No es comprobante de pago',
       'Atendemos: Lun a Sáb 09:00–19:00 · Dom cerrado',
     ])
       expect(text).toContain(part);
+    expect(text).not.toContain('IGV');
+    expect(text).not.toContain('Op. gravada');
+    const a4 = [...el.querySelectorAll('a')].find((a) => a.textContent?.includes('A4 / PDF'));
+    expect(a4?.getAttribute('href')).toBe('/caja/tickets/44/a4');
     const buttons = [...el.querySelectorAll('button')].filter((b) => !b.closest('dialog'));
     expect(buttons.map((b) => b.textContent?.trim())).not.toContain('Anular cobro');
   });
@@ -262,6 +265,36 @@ describe('TicketPage', () => {
     ])
       expect(text.toLowerCase()).toContain(part.toLowerCase());
     // La leyenda de nota interna ya no aplica
-    expect(text).not.toContain('no es comprobante de pago');
+    expect(text).not.toContain('No es comprobante de pago');
+    // Cobro del mismo día: una sola fecha
+    expect(text).not.toContain('Registrado');
+  });
+
+  it('cobro de otro día: la fecha de emisión y, aparte, cuándo se registró', () => {
+    const fixture = render('CASHIER', {
+      ...ticket,
+      document: {
+        id: 9,
+        type: 'BOLETA',
+        code: 'B001-00000013',
+        status: 'PENDING',
+        issueDate: '2026-10-27',
+        legalName: 'Veterinaria Demo S.A.C.',
+        customer: { docType: '1', docNumber: '45678912', name: 'Rosa Quispe', address: null },
+        totals: { taxed: 67.8, exempt: 0, unaffected: 0, igv: 12.2, total: 80 },
+        lines: [{ description: 'Consulta general', quantity: 1, unitPrice: 80, total: 80 }],
+        amountInWords: 'SON: OCHENTA CON 00/100 SOLES',
+        hash: null,
+        qrText: null,
+        pdfUrl: null,
+        simulated: false,
+        creditNote: null,
+      },
+    });
+    const text = (fixture.nativeElement as HTMLElement)
+      .querySelector('.print-area')!
+      .textContent!.replace(/\s+/g, ' ');
+    expect(text).toMatch(/Fecha de emisión\s*27\/10\/2026/);
+    expect(text).toMatch(/Registrado\s*28\/10\/2026 · 12:26/);
   });
 });

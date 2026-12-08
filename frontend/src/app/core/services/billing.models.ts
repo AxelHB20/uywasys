@@ -95,6 +95,8 @@ export interface DocumentSummary {
   type: DocumentType;
   code: string;
   issueDate: string;
+  /** Cuándo se registró (otro día que issueDate = cobro de otro día) */
+  registeredAt: string;
   customerDocType: string;
   customerDocNumber: string;
   customerName: string;

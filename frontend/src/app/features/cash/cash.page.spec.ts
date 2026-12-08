@@ -1,3 +1,4 @@
+import { limaToday } from '../../shared/utils/dates';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -444,6 +445,17 @@ describe('CashPage (caja)', () => {
     const names = (ul: Element) => [...ul.querySelectorAll('a')].map((a) => a.textContent!.trim());
     expect(names(groups[0])).toEqual(['Recién', 'Temprano']);
     expect(names(groups[1])).toEqual(['Antiguo']);
+    // Más de 2 días sin cobrar: aviso y filtro (la boleta ya no puede salir con su fecha)
+    const note = el.querySelector('[data-testid="overdue-note"]')!;
+    expect(note.textContent!.replace(/\s+/g, ' ')).toContain(
+      '1 cuenta tiene más de 2 días sin cobrar',
+    );
+    expect(el.textContent).toContain('desde 02/01');
+    button(note, 'Ver solo esas').click();
+    fixture.detectChanges();
+    const only = [...el.querySelectorAll('section[aria-labelledby="pending-title"] ul a')];
+    expect(only.map((a) => a.textContent!.trim())).toEqual(['Antiguo']);
+    expect(button(note, 'Ver todas').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('caja no ofrece lo clínico: explica que va en la atención; el buscador ordena por parecido', async () => {
@@ -751,6 +763,93 @@ describe('CashPage (caja)', () => {
       },
     });
     req.flush({ id: 50, code: 'NV-000003', document: { code: 'F001-00000001' } });
+  });
+
+  it('cobro de otro día: la pastilla de fecha abre en "Ayer" y la boleta sale con esa fecha', async () => {
+    const fixture = render(session, {
+      enabled: true,
+      provider: 'SIMULATED',
+      production: false,
+      simulated: true,
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('[aria-label="Cobrar a Rosa Quispe"]')!.click();
+    http.expectOne('/api/clients/7/account').flush(account);
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+    const dialog = el.querySelector('dialog[open]')!;
+    const day = (n: number) => {
+      const iso = new Date(Date.parse(limaToday()) - n * 86_400_000).toISOString();
+      return { iso: iso.slice(0, 10), short: `${iso.slice(8, 10)}/${iso.slice(5, 7)}` };
+    };
+    const chip = dialog.querySelector<HTMLButtonElement>('[data-testid="collect-issue-chip"]')!;
+    expect(chip.textContent!.replace(/\s+/g, ' ').trim()).toBe(`Hoy ${day(0).short}`);
+    expect(chip.getAttribute('aria-expanded')).toBe('false');
+    expect(dialog.querySelector('#collect-issue-panel')).toBeNull();
+
+    chip.click();
+    fixture.detectChanges();
+    expect(chip.getAttribute('aria-expanded')).toBe('true');
+    expect(chip.textContent).toContain(`Ayer ${day(1).short}`);
+    const radios = [
+      ...dialog.querySelectorAll<HTMLInputElement>('input[name="collect-issue-day"]'),
+    ];
+    expect(radios.map((r) => r.checked)).toEqual([false, true, false]);
+    expect(button(dialog, 'Cobrar S/').textContent).toContain(`boleta del ${day(1).short}`);
+    expect(dialog.textContent).toContain('El dinero entra en la caja abierta');
+    expect(dialog.textContent).toContain('SUNAT no acepta fechas más antiguas');
+
+    // Anteayer
+    radios[2].click();
+    fixture.detectChanges();
+    expect(button(dialog, 'Cobrar S/').textContent).toContain(`boleta del ${day(2).short}`);
+    button(dialog, 'Exacto').click();
+    fixture.detectChanges();
+    button(dialog, 'Cobrar S/').click();
+    const req = http.expectOne('/api/cash/receipts');
+    expect(req.request.body).toMatchObject({ document: 'BOLETA', issueDate: day(2).iso });
+    req.flush({ id: 50, code: 'NV-000003', document: { code: 'B001-00000001' } });
+  });
+
+  it('cobro de otro día: la nota de venta no lleva fecha y cerrar la pastilla vuelve a hoy', async () => {
+    const fixture = render(session, {
+      enabled: true,
+      provider: 'SIMULATED',
+      production: false,
+      simulated: true,
+    });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('[aria-label="Cobrar a Rosa Quispe"]')!.click();
+    http.expectOne('/api/clients/7/account').flush(account);
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+    const dialog = el.querySelector('dialog[open]')!;
+    const chip = () =>
+      dialog.querySelector<HTMLButtonElement>('[data-testid="collect-issue-chip"]');
+    chip()!.click();
+    fixture.detectChanges();
+    dialog.querySelector<HTMLButtonElement>('[role="radio"][data-value="NOTE"]')!.click();
+    fixture.detectChanges();
+    expect(chip()).toBeNull();
+    expect(dialog.textContent).toContain(
+      'La nota de venta no va a SUNAT: sale con la fecha de hoy',
+    );
+    expect(button(dialog, 'Cobrar S/').textContent).not.toContain('del');
+    dialog.querySelector<HTMLButtonElement>('[role="radio"][data-value="BOLETA"]')!.click();
+    fixture.detectChanges();
+    chip()!.click(); // cerrar = volver a hoy
+    fixture.detectChanges();
+    expect(dialog.querySelector('#collect-issue-panel')).toBeNull();
+    button(dialog, 'Exacto').click();
+    fixture.detectChanges();
+    button(dialog, 'Cobrar S/').click();
+    const req = http.expectOne('/api/cash/receipts');
+    expect(req.request.body.issueDate).toBeUndefined();
+    req.flush({ id: 51, code: 'NV-000004', document: { code: 'B001-00000002' } });
   });
 
   it('si el cliente ya tiene datos de facturación, la factura los muestra y no pide nada', async () => {

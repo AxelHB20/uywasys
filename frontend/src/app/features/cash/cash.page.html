@@ -273,6 +273,31 @@
             </div>
           }
         </div>
+        @if (overduePending().length; as n) {
+          <div
+            class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-amber-200 bg-maiz-100/70 px-5 py-3 text-sm text-amber-900"
+            data-testid="overdue-note"
+          >
+            <app-icon name="clock" class="size-5 shrink-0 text-amber-700" />
+            <p class="min-w-0 flex-1">
+              <span class="font-semibold"
+                >{{ n === 1 ? '1 cuenta tiene' : n + ' cuentas tienen' }} más de 2 días sin
+                cobrar.</span
+              >
+              Si ya pagaron, la boleta sale con la fecha de hoy.
+            </p>
+            @if (overdueOnly() || n < pending().length) {
+              <button
+                type="button"
+                class="btn btn-secondary h-10 px-3 text-sm"
+                [attr.aria-pressed]="overdueOnly()"
+                (click)="overdueOnly.set(!overdueOnly())"
+              >
+                {{ overdueOnly() ? 'Ver todas' : 'Ver solo esas' }}
+              </button>
+            }
+          </div>
+        }
         @if (filteredPending().length) {
           @for (g of pendingGroups(); track g.key) {
             @if (pendingGroups().length > 1) {
@@ -288,7 +313,7 @@
             }
             <ul class="divide-y divide-slate-100" [attr.aria-label]="g.title">
               @for (p of g.items; track p.client.id) {
-                @let age = daysSince(p.since);
+                @let age = pendingAge(p);
                 <li
                   class="grid grid-cols-[2.5rem_1fr_auto] items-center gap-x-3 gap-y-2 px-5 py-3.5 transition-colors hover:bg-slate-50/70 sm:flex"
                 >
@@ -317,10 +342,10 @@
                     </p>
                     <p class="mt-0.5 text-xs text-slate-600">
                       {{ owedNames(p) }} ·
-                      @if (age >= 7) {
+                      @if (age > 2) {
                         <span
                           class="rounded-md bg-amber-50 px-1.5 py-px font-medium whitespace-nowrap text-amber-800 ring-1 ring-amber-200"
-                          >hace {{ age }} días</span
+                          >hace {{ age }} días · desde {{ dayMonth(p.since) }}</span
                         >
                       } @else {
                         <span class="whitespace-nowrap"
@@ -493,7 +518,7 @@
                     <span
                       class="shrink-0 font-semibold tabular-nums"
                       [class]="
-                        r.status === 'VOID' ? 'text-slate-400 line-through' : 'text-slate-900'
+                        r.status === 'VOID' ? 'text-slate-500 line-through' : 'text-slate-900'
                       "
                       >{{ money(r.total) }}</span
                     >
@@ -1167,7 +1192,90 @@
       [control]="documentChoice"
       [simulated]="billingStatus()?.simulated ?? false"
       [setupLink]="isSupport() ? '/comprobantes/configuracion' : null"
-    />
+    >
+      @if (canBackdate()) {
+        <button
+          docAside
+          type="button"
+          class="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[13px] whitespace-nowrap ring-1 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-anil-600 motion-reduce:transition-none pointer-coarse:h-11"
+          [class]="
+            backdated()
+              ? 'bg-anil-50 font-semibold text-anil-800 ring-anil-500'
+              : 'bg-white font-medium text-slate-700 ring-slate-300 hover:bg-slate-100'
+          "
+          [attr.aria-expanded]="issueOpen()"
+          [attr.aria-controls]="prefix + '-issue-panel'"
+          [attr.aria-label]="
+            'Fecha de la ' +
+            docWord() +
+            ': ' +
+            issueDay().label.toLowerCase() +
+            ' ' +
+            issueDay().short +
+            (issueOpen() ? '. Volver a hoy' : '. Cambiar')
+          "
+          [attr.data-testid]="prefix + '-issue-chip'"
+          (click)="toggleIssueDate()"
+        >
+          <app-icon name="calendar" class="size-4" />
+          {{ issueDay().label }} {{ issueDay().short }}
+          <app-icon [name]="issueOpen() ? 'chevron-up' : 'chevron-down'" class="size-3.5" />
+        </button>
+      }
+    </app-document-choice>
+    @if (canBackdate() && issueOpen()) {
+      <div
+        [id]="prefix + '-issue-panel'"
+        class="space-y-2.5 rounded-xl bg-white p-3 ring-1 ring-anil-200"
+      >
+        <fieldset>
+          <legend class="text-[13px] font-semibold text-slate-900">
+            ¿De qué día es la venta?
+            <span class="font-normal text-slate-600">(fecha de la {{ docWord() }})</span>
+          </legend>
+          <div class="mt-2 grid grid-cols-3 gap-1.5">
+            @for (d of issueDays(); track d.iso; let i = $index) {
+              <label class="relative block cursor-pointer">
+                <input
+                  type="radio"
+                  class="peer sr-only"
+                  [name]="prefix + '-issue-day'"
+                  [value]="i"
+                  [checked]="issueIndex() === i"
+                  (change)="pickIssueDay(i)"
+                />
+                <span
+                  class="flex min-h-12 flex-col items-center justify-center rounded-lg bg-white text-slate-700 ring-1 ring-slate-300 transition-colors duration-150 peer-checked:text-anil-900 peer-checked:ring-2 peer-checked:ring-anil-600 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-anil-600 hover:bg-slate-50 motion-reduce:transition-none"
+                >
+                  <span class="text-[13px] font-semibold">{{ d.label }}</span>
+                  <span class="text-xs tabular-nums">{{ d.short }}</span>
+                </span>
+              </label>
+            }
+          </div>
+        </fieldset>
+        @if (issueMonth(); as month) {
+          <p
+            role="status"
+            class="flex items-start gap-2 rounded-lg bg-maiz-100 px-3 py-2 text-[13px] text-amber-900"
+          >
+            <app-icon name="alert" class="mt-0.5 size-4 shrink-0" />
+            <span
+              ><span class="font-semibold">Saldrá con fecha de {{ month }}.</span> Ese mes puede
+              estar declarado: confírmalo con tu contador.</span
+            >
+          </p>
+        }
+        <p class="text-xs leading-relaxed text-slate-600">
+          ¿Es de hace más de 2 días? Cóbralo con fecha de hoy: SUNAT no acepta fechas más antiguas.
+        </p>
+      </div>
+    }
+    @if (issueOpen() && documentValue() === 'NOTE') {
+      <p class="-mt-2 text-xs text-slate-600">
+        La nota de venta no va a SUNAT: sale con la fecha de hoy.
+      </p>
+    }
     @if (buyerMode) {
       <app-buyer-fields
         class="block"
@@ -1182,17 +1290,35 @@
   <div
     class="sticky bottom-0 z-10 border-t border-slate-200 bg-white px-5 py-4 short:px-4 short:py-3 lg:static lg:border-l"
   >
+    @if (backdated()) {
+      <p role="status" class="mb-2 flex items-start gap-1.5 text-xs text-anil-800">
+        <app-icon name="info" class="mt-px size-3.5 shrink-0" />
+        La {{ docWord() }} sale con fecha {{ issueDay().short }}. El dinero entra en la caja
+        abierta, como siempre.
+      </p>
+    }
     <button
       type="button"
-      class="btn btn-primary h-12 w-full text-base short:h-11"
+      class="btn btn-primary h-auto min-h-12 w-full text-base short:min-h-11"
+      [class.flex-col]="backdated()"
+      [class.gap-0]="backdated()"
+      [class.py-1.5]="backdated()"
       [disabled]="saving() || !ready"
       aria-keyshortcuts="Control+Enter"
       (click)="go === 'sell' ? sell() : collect()"
     >
-      @if (saving()) {
-        <app-icon name="loader" class="size-4 animate-spin" />
+      <span class="inline-flex items-center gap-2">
+        @if (saving()) {
+          <app-icon name="loader" class="size-4 animate-spin" />
+        }
+        Cobrar {{ money(total) }}
+      </span>
+      @if (backdated()) {
+        <!-- Cobro de otro día: la fecha del comprobante, en el mismo botón -->
+        <span class="text-xs font-medium text-white/90"
+          >{{ docWord() }} del {{ issueDay().short }}</span
+        >
       }
-      Cobrar {{ money(total) }}
     </button>
     <p class="mt-2 text-center text-xs text-slate-500">
       @if (!ready) {
@@ -1581,6 +1707,18 @@
           Inicial {{ money(s.openingAmount) }} + efectivo cobrado − salidas − devoluciones
         </p>
       </div>
+      @if (overduePending().length; as n) {
+        <p
+          class="flex items-start gap-2 rounded-xl bg-maiz-100/70 px-3 py-2.5 text-sm text-amber-900"
+        >
+          <app-icon name="clock" class="mt-0.5 size-4 shrink-0 text-amber-700" />
+          <span
+            >Quedan {{ n === 1 ? '1 cuenta' : n + ' cuentas' }} de más de 2 días sin cobrar ({{
+              money(overdueTotal())
+            }}). No impide cerrar: cóbralas o habla con el cliente.</span
+          >
+        </p>
+      }
       @if (digitalMethods().length) {
         <section aria-labelledby="close-apps-title">
           <h3 id="close-apps-title" class="text-sm font-semibold text-slate-900">

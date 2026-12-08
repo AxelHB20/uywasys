@@ -9,6 +9,7 @@ import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
 import { BillingSender } from '../src/billing/billing.sender.js';
 import { BillingHealthChecker } from '../src/billing/billing-health.checker.js';
+import { clinicDay } from '../src/common/time/clinic-day.js';
 import type { Role } from '../src/generated/prisma/enums.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
@@ -258,6 +259,14 @@ describe('Comprobantes electrónicos (e2e)', () => {
       .expect(200);
     expect(ticket.body.document.status).toBe('ACCEPTED');
     expect(ticket.body.document.qrText).toContain('|03|B001|1|7.63|50.00|');
+    // Con boleta no es nota de venta: no sale en esa lista (solo en Comprobantes)
+    const notes = await http()
+      .get('/api/cash/receipts')
+      .set('Cookie', cookies.cashier)
+      .expect(200);
+    expect(notes.body.items.map((r: { id: number }) => r.id)).not.toContain(
+      res.body.receipt.id,
+    );
   });
 
   it('factura solo con RUC; "clientes varios" va con boleta sin documento', async () => {
@@ -638,6 +647,55 @@ describe('Comprobantes electrónicos (e2e)', () => {
           payments: [{ method: 'CASH', amount: 50 * quantity }],
           ...body,
         });
+
+    it('cobro de otro día: boleta con fecha de ayer o anteayer; nunca nota de venta ni más atrás', async () => {
+      const today = clinicDay('America/Lima');
+      const ago = (n: number) =>
+        new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
+      const tooOld = await sale({
+        document: 'BOLETA',
+        issueDate: ago(3),
+      }).expect(400);
+      expect(JSON.stringify(tooOld.body)).toContain('ayer o anteayer');
+      await sale({ document: 'BOLETA', issueDate: ago(-1) }).expect(400);
+      await sale({ document: 'BOLETA', issueDate: '2026-02-30' }).expect(400);
+      const note = await sale({ document: 'NOTE', issueDate: ago(1) }).expect(
+        400,
+      );
+      expect(JSON.stringify(note.body)).toContain('nota de venta');
+
+      const ok = await sale({ document: 'BOLETA', issueDate: ago(2) }).expect(
+        201,
+      );
+      expect(ok.body.receipt.document.issueDate).toBe(ago(2));
+      // La fecha de hoy escrita es un cobro normal
+      const same = await sale({ document: 'BOLETA', issueDate: today }).expect(
+        201,
+      );
+      expect(same.body.receipt.document.issueDate).toBe(today);
+
+      const logs = await prisma.auditLog.findMany({
+        where: { clinicId: clinicIds[0], action: 'billing.backdated' },
+      });
+      expect(logs).toHaveLength(1);
+      expect(logs[0].entityId).toBe(String(ok.body.receipt.id));
+      expect(logs[0].data).toEqual({
+        comprobante: 'Boleta',
+        fechaEmision: ago(2).split('-').reverse().join('/'),
+      });
+      // Comprobantes: la fecha elegida y cuándo se registró
+      const list = await http()
+        .get(`/api/billing/documents?q=${ok.body.receipt.document.code}`)
+        .set('Cookie', cookies.admin)
+        .expect(200);
+      const row = list.body.items.find(
+        (d: { id: number }) => d.id === ok.body.receipt.document.id,
+      );
+      expect(row.issueDate).toBe(ago(2));
+      expect(new Date(row.registeredAt).getTime()).toBeGreaterThan(
+        Date.now() - 60_000,
+      );
+    });
 
     it('cliente varios pide factura: sale con el RUC escrito y no se guarda en ningún cliente', async () => {
       const bad = await sale({
@@ -1113,6 +1171,7 @@ describe('Comprobantes electrónicos (e2e)', () => {
 
       // Soporte técnico: el token y el botón para cambiarlo
       const support = (await notifications('admin')).body;
+      expect(support.banners[0].detail).toContain('SUNAT lo recibe hasta el');
       expect(support.banners[0]).toMatchObject({
         tone: 'danger',
         title: 'La facturación está detenida',

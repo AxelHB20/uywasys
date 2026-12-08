@@ -5,6 +5,7 @@ import {
   PrintDocument,
 } from '../../../core/services/billing.models';
 import { FechaPipe } from '../../pipes/fecha.pipe';
+import { isBackdated } from '../../utils/dates';
 import { money } from '../../utils/stock';
 
 /** Catálogo 03: la unidad como la entiende el cliente */
@@ -261,7 +262,8 @@ const UNITS: Record<string, string> = { NIU: 'Unidad', ZZ: 'Servicio' };
           class="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-slate-300 pt-3 text-[10px] text-slate-500 print:border-black"
         >
           <span>
-            Emitido el {{ d.issuedAt | fecha: 'datetime' }}
+            {{ isBackdated(d.issueDate, d.issuedAt) ? 'Registrado el' : 'Emitido el' }}
+            {{ d.issuedAt | fecha: 'datetime' }}
             @if (d.receiptCode) {
               · Cobro interno {{ d.receiptCode }}
             }
@@ -273,6 +275,7 @@ const UNITS: Record<string, string> = { NIU: 'Unidad', ZZ: 'Servicio' };
   `,
 })
 export class DocumentSheetComponent {
+  protected readonly isBackdated = isBackdated;
   readonly doc = input.required<PrintDocument>();
 
   protected readonly logoFailed = signal(false);

@@ -74,6 +74,18 @@ interface BillingProblem {
   since: Date;
   provider: string;
   timezone: string;
+  /** El comprobante más antiguo que espera en cola: SUNAT lo recibe hasta 3 días después de su fecha */
+  oldestPending: string | null;
+}
+
+const dm = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+const plusDays = (day: string, n: number) =>
+  new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** " El más antiguo sin enviar es del 07/12: SUNAT lo recibe hasta el 10/12." */
+function deadlineNote(p: BillingProblem): string {
+  if (!p.oldestPending) return '';
+  return ` El más antiguo sin enviar es del ${dm(p.oldestPending)}: SUNAT lo recibe hasta el ${dm(plusDays(p.oldestPending, 3))}.`;
 }
 
 const PROVIDER_NAMES: Record<string, string> = {
@@ -175,11 +187,19 @@ export class NotificationsService {
       s.health !== 'UNREACHABLE'
     )
       return null;
+    const oldest = await this.prisma.electronicDocument.findFirst({
+      where: { clinicId: user.clinicId, status: { in: ['PENDING', 'ERROR'] } },
+      orderBy: { issueDate: 'asc' },
+      select: { issueDate: true },
+    });
     return {
       health: s.health,
       since: s.healthSince ?? new Date(),
       provider: PROVIDER_NAMES[s.provider] ?? 'el PSE',
       timezone: s.clinic.timezone,
+      oldestPending: oldest
+        ? oldest.issueDate.toISOString().slice(0, 10)
+        : null,
     };
   }
 
@@ -244,7 +264,7 @@ export class NotificationsService {
             : admin
               ? 'Si sigue así, avisa a soporte técnico.'
               : 'Puedes seguir cobrando.'
-        }`,
+        }${deadlineNote(p)}`,
         dismissible: true,
       };
     return {
@@ -257,7 +277,7 @@ export class NotificationsService {
             ? `El token de ${p.provider} no funciona ${since}.`
             : `La conexión con ${p.provider} no funciona ${since}.`
           : `${capitalize(p.provider)} suspendió el servicio ${since}: revisa el pago de la suscripción.`
-      } ${queued}${tell}`,
+      } ${queued}${deadlineNote(p)}${tell}`,
       action: support
         ? p.health === 'TOKEN'
           ? { label: 'Actualizar token', link: '/comprobantes/configuracion' }
@@ -296,11 +316,14 @@ export class NotificationsService {
               petName: null,
               species: null,
               detail:
-                problem.health === 'TOKEN'
+                (problem.health === 'TOKEN'
                   ? user.support
                     ? `El token de ${problem.provider} no funciona: los comprobantes esperan en cola`
                     : `La conexión con ${problem.provider} no funciona: los comprobantes esperan en cola`
-                  : `${capitalize(problem.provider)} suspendió el servicio: los comprobantes esperan en cola`,
+                  : `${capitalize(problem.provider)} suspendió el servicio: los comprobantes esperan en cola`) +
+                (problem.oldestPending
+                  ? ` · el más antiguo vence el ${dm(plusDays(problem.oldestPending, 3))}`
+                  : ''),
               link: user.support
                 ? '/comprobantes/configuracion'
                 : '/comprobantes',

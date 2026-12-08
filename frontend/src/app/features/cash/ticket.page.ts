@@ -30,6 +30,7 @@ import { formatQty, money } from '../../shared/utils/stock';
 import { scheduleSummary } from '../../shared/utils/opening-hours';
 import { apiErrorMessage } from '../../shared/utils/validators';
 import { FechaPipe } from '../../shared/pipes/fecha.pipe';
+import { isBackdated } from '../../shared/utils/dates';
 import { BackLinkComponent } from '../../shared/ui/back-link/back-link.component';
 
 /** Margen de la ticketera alrededor del ticket */
@@ -55,6 +56,7 @@ export class TicketPage {
   private readonly toast = inject(ToastService);
   private readonly document = inject(DOCUMENT);
   protected readonly isAdmin = inject(SessionService).isAdmin;
+  protected readonly isBackdated = isBackdated;
 
   /** :id de la ruta */
   readonly id = input.required<string>();

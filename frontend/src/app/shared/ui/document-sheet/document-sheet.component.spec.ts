@@ -90,6 +90,17 @@ describe('Hoja A4 del comprobante', () => {
     expect(el.querySelector('[role="status"]')).toBeNull();
   });
 
+  it('pie: "Emitido el" el mismo día; "Registrado el" si la fecha de emisión es anterior', () => {
+    const same = render(base).textContent!.replace(/\s+/g, ' ');
+    expect(same).toContain('Emitido el 15/11/2026');
+    const later = render({ ...base, issuedAt: '2026-11-16T15:00:00.000Z' }).textContent!.replace(
+      /\s+/g,
+      ' ',
+    );
+    expect(later).toContain('Registrado el 16/11/2026');
+    expect(later).not.toContain('Emitido el');
+  });
+
   it('la nota de crédito dice qué comprobante anula y no lleva forma de pago', () => {
     const el = render({
       ...base,

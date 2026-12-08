@@ -56,3 +56,17 @@ const isoDay = new Intl.DateTimeFormat('en-CA', {
 export function limaToday(at: Date = new Date()): string {
   return isoDay.format(at);
 }
+
+/**
+ * Cobro de otro día: el comprobante tiene fecha de emisión anterior al día en que se registró
+ * (en Lima). Ticket, A4 y Comprobantes muestran entonces las dos fechas.
+ */
+export function isBackdated(issueDate: string, registeredAt: string | Date): boolean {
+  return !!issueDate && limaToday(new Date(registeredAt)) !== issueDate;
+}
+
+/** "07/12" de "2026-12-07" o de una fecha con hora (en Lima) */
+export function dayMonth(value: string | Date): string {
+  const day = typeof value === 'string' && value.length === 10 ? value : limaToday(new Date(value));
+  return `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+}

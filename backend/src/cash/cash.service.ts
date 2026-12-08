@@ -44,10 +44,13 @@ import type {
   CounterSaleDto,
   ExpenseDto,
   OpenSessionDto,
+  SaleNotesQuery,
   SalesReportQuery,
 } from './dto/cash.dto.js';
 
 type Tx = Prisma.TransactionClient;
+
+const SALE_NOTES_PAGE = 50;
 type Decimal = Prisma.Decimal;
 const D = Prisma.Decimal;
 
@@ -73,8 +76,15 @@ type DiscountChange = {
   was: number;
   reason: string | null;
 };
-const LEGEND = 'Nota de venta interna — no es comprobante de pago';
+const LEGEND = 'Documento interno de la clínica. No es comprobante de pago.';
 const SESSIONS_PAGE = 20;
+
+/** Hasta cuántos días atrás puede salir la fecha de emisión (SUNAT: 3; 2 deja margen) */
+export const MAX_BACKDATE_DAYS = 2;
+
+interface Backdated {
+  issueDate: string;
+}
 
 export interface ReceiptTicket {
   id: number;
@@ -100,6 +110,7 @@ export interface ReceiptTicket {
     docType: DocumentType | null;
     docNumber: string | null;
     walkIn: boolean;
+    phone: string | null;
   };
   /** Boleta o factura electrónica del cobro; null = nota de venta interna */
   document: TicketDocument | null;
@@ -619,6 +630,7 @@ export class CashService {
   ): Promise<ReceiptTicket> {
     const existing = await this.byRequestKey(actor.clinicId, dto.requestKey);
     if (existing) return existing;
+    const backdated = await this.backdate(actor.clinicId, dto);
     const extra = dto.items?.length ? dto.items : null;
     if (extra) await this.assertCounterItems(actor.clinicId, extra);
     const discounts = dto.discounts?.length ? dto.discounts : null;
@@ -669,6 +681,7 @@ export class CashService {
               id,
               dto.document,
               dto.buyer,
+              backdated?.issueDate,
             );
           return { id, added };
         },
@@ -691,6 +704,8 @@ export class CashService {
         ip,
         data: { discounts: discounted },
       });
+    if (backdated)
+      await this.logBackdated(actor, receiptId, dto.document, backdated, ip);
     if (dto.document && dto.document !== 'NOTE') this.sender.dispatch();
     const ticket = await this.ticket(actor.clinicId, receiptId);
     await this.logCollect(actor, ticket, ip);
@@ -708,6 +723,7 @@ export class CashService {
   }> {
     const existing = await this.byRequestKey(actor.clinicId, dto.requestKey);
     if (existing) return { receipt: existing, shortages: [] };
+    const backdated = await this.backdate(actor.clinicId, dto);
     await this.assertCounterItems(actor.clinicId, dto.items);
     const prep = await this.charges.prepare(actor);
 
@@ -748,6 +764,7 @@ export class CashService {
               receiptId,
               dto.document,
               dto.buyer,
+              backdated?.issueDate,
             );
           return { receiptId, charges, clientId };
         },
@@ -759,10 +776,69 @@ export class CashService {
       throw error;
     }
     await this.charges.logCreated(actor, null, created.charges, ip);
+    if (backdated)
+      await this.logBackdated(
+        actor,
+        created.receiptId,
+        dto.document,
+        backdated,
+        ip,
+      );
     if (dto.document && dto.document !== 'NOTE') this.sender.dispatch();
     const ticket = await this.ticket(actor.clinicId, created.receiptId);
     await this.logCollect(actor, ticket, ip);
     return { receipt: ticket, shortages: created.charges.shortages };
+  }
+
+  /**
+   * Cobro de otro día: la boleta o factura sale con fecha de ayer o anteayer. SUNAT recibe
+   * comprobantes hasta 3 días después de su fecha; 2 deja margen para reintentos del PSE.
+   * El dinero entra en la caja abierta, como cualquier cobro.
+   */
+  private async backdate(
+    clinicId: number,
+    dto: { document?: string; issueDate?: string },
+  ): Promise<Backdated | null> {
+    if (!dto.issueDate) return null;
+    const { timezone } = await this.prisma.clinic.findUniqueOrThrow({
+      where: { id: clinicId },
+      select: { timezone: true },
+    });
+    const today = clinicDay(timezone);
+    if (dto.issueDate === today) return null;
+    if (!dto.document || dto.document === 'NOTE')
+      throw new BadRequestException(
+        'La nota de venta no va a SUNAT: sale con la fecha de hoy',
+      );
+    const days = Math.round(
+      (Date.parse(today) - Date.parse(dto.issueDate)) / 86_400_000,
+    );
+    if (!(days >= 1 && days <= MAX_BACKDATE_DAYS))
+      throw new BadRequestException(
+        'El comprobante solo puede salir con fecha de ayer o anteayer: SUNAT no acepta fechas más antiguas',
+      );
+    return { issueDate: dto.issueDate };
+  }
+
+  private async logBackdated(
+    actor: AuthUser,
+    receiptId: number,
+    document: string | undefined,
+    backdated: Backdated,
+    ip?: string,
+  ): Promise<void> {
+    await this.audit.log({
+      clinicId: actor.clinicId,
+      userId: actor.id,
+      action: 'billing.backdated',
+      entity: 'receipt',
+      entityId: receiptId,
+      ip,
+      data: {
+        comprobante: document === 'FACTURA' ? 'Factura' : 'Boleta',
+        fechaEmision: backdated.issueDate.split('-').reverse().join('/'),
+      },
+    });
   }
 
   /**
@@ -992,6 +1068,8 @@ export class CashService {
             docType: true,
             docNumber: true,
             walkIn: true,
+            // Para enviar el A4 de la nota de venta por WhatsApp
+            phone: true,
           },
         },
         createdBy: { select: { fullName: true } },
@@ -1102,6 +1180,99 @@ export class CashService {
   }
 
   /** Ventas por día y por medio de pago (fecha de Lima). Lo cobrado menos lo devuelto. */
+  /**
+   * Notas de venta: cobros que no tienen boleta ni factura (no van a SUNAT). Solo lectura, para
+   * buscarlas y reimprimirlas después de cerrar la caja. Las anuladas salen marcadas y no suman.
+   */
+  async saleNotes(clinicId: number, query: SaleNotesQuery) {
+    const page = query.page ?? 1;
+    const where: Prisma.ReceiptWhereInput = {
+      clinicId,
+      documents: { none: { type: { in: ['BOLETA', 'FACTURA'] } } },
+    };
+    if (query.from || query.to) {
+      if (query.from && query.to && query.to < query.from)
+        throw new BadRequestException(
+          'La fecha final es anterior a la inicial',
+        );
+      const { timezone } = await this.prisma.clinic.findUniqueOrThrow({
+        where: { id: clinicId },
+        select: { timezone: true },
+      });
+      where.createdAt = {
+        ...(query.from ? { gte: startOfDayIn(timezone, query.from) } : {}),
+        ...(query.to
+          ? { lt: startOfDayIn(timezone, addDays(query.to, 1)) }
+          : {}),
+      };
+    }
+    const text = query.q?.trim();
+    if (text) {
+      const code = /^(?:nv-?)?0*(\d{1,8})$/i.exec(text);
+      where.OR = [
+        { client: { name: { contains: text, mode: 'insensitive' } } },
+        { client: { docNumber: { startsWith: text } } },
+        ...(code ? [{ number: Number(code[1]) }] : []),
+      ];
+    }
+    const [rows, total, active, voided] = await this.prisma.$transaction([
+      this.prisma.receipt.findMany({
+        where,
+        orderBy: { id: 'desc' },
+        skip: (page - 1) * SALE_NOTES_PAGE,
+        take: SALE_NOTES_PAGE,
+        select: {
+          id: true,
+          number: true,
+          total: true,
+          status: true,
+          createdAt: true,
+          client: {
+            select: {
+              id: true,
+              name: true,
+              docType: true,
+              docNumber: true,
+              walkIn: true,
+            },
+          },
+          createdBy: { select: { fullName: true } },
+          payments: { select: { method: true } },
+        },
+      }),
+      this.prisma.receipt.count({ where }),
+      this.prisma.receipt.aggregate({
+        where: { ...where, status: 'ACTIVE' },
+        _count: { _all: true },
+        _sum: { total: true },
+      }),
+      this.prisma.receipt.aggregate({
+        where: { ...where, status: 'VOID' },
+        _count: { _all: true },
+        _sum: { total: true },
+      }),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id,
+        code: saleNoteCode(r.number),
+        createdAt: r.createdAt,
+        client: r.client,
+        total: Number(r.total),
+        voided: r.status === 'VOID',
+        cashier: r.createdBy.fullName,
+        methods: [...new Set(r.payments.map((p) => p.method))],
+      })),
+      total,
+      page,
+      pageSize: SALE_NOTES_PAGE,
+      activeCount: active._count._all,
+      activeTotal: Number(active._sum.total ?? 0),
+      voidedCount: voided._count._all,
+      voidedTotal: Number(voided._sum.total ?? 0),
+    };
+  }
+
   async report(clinicId: number, query: SalesReportQuery) {
     if (query.to < query.from)
       throw new BadRequestException('La fecha final es anterior a la inicial');

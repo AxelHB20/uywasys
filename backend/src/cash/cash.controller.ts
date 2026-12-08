@@ -22,6 +22,7 @@ import {
   CounterSaleDto,
   ExpenseDto,
   OpenSessionDto,
+  SaleNotesQuery,
   SalesReportQuery,
   SessionsQuery,
 } from './dto/cash.dto.js';
@@ -101,6 +102,12 @@ export class CashController {
     @Req() req: Request,
   ) {
     return this.cash.counterSale(user, dto, req.ip);
+  }
+
+  /** Notas de venta (sin boleta ni factura) para buscar y reimprimir */
+  @Get('receipts')
+  saleNotes(@CurrentUser() user: AuthUser, @Query() query: SaleNotesQuery) {
+    return this.cash.saleNotes(user.clinicId, query);
   }
 
   @Get('receipts/:id')
