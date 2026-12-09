@@ -18,6 +18,7 @@ import {
   AttachmentKind,
   ConsentSummary,
   MAX_ATTACHMENT_MB,
+  attachmentThumbUrl,
   attachmentUrl,
   fileSize,
 } from '../../core/services/documents.models';
@@ -189,7 +190,7 @@ const KIND_ICONS: Record<AttachmentKind, IconName> = {
                 [attr.aria-label]="'Ver ' + a.title"
               >
                 <span class="block aspect-square overflow-hidden bg-slate-50">
-                  <img [src]="url(a.id)" alt="" loading="lazy" class="size-full object-cover" />
+                  <img [src]="thumb(a.id)" alt="" loading="lazy" class="size-full object-cover" />
                 </span>
                 <span class="block px-2 py-1.5">
                   <span class="block truncate text-xs font-medium text-slate-900">{{
@@ -369,6 +370,8 @@ export class PetDocumentsComponent {
   protected readonly kindIcons = KIND_ICONS;
   protected readonly typeLabels = CONSENT_TYPE_LABELS;
   protected readonly url = attachmentUrl;
+  /** Miniatura liviana para el cuadrito; al abrirla se ve el original */
+  protected readonly thumb = attachmentThumbUrl;
   protected readonly size = fileSize;
 
   protected readonly canEdit = computed(() =>

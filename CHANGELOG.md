@@ -4,6 +4,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Imágenes y pantallas más rápidas (9 dic)
+- **Miniaturas en «Archivos y consentimientos»:** la lista ya no baja cada imagen completa para el cuadrito; usa una miniatura WebP de hasta 480 px (unos 3–40 kB). Se crea la primera vez que se pide y se guarda (las imágenes ya subidas también la tienen). Al abrirla se ve el **original, sin cambios**. Si una imagen no se puede leer, la lista muestra el original.
+- **Cada imagen se baja una sola vez:** los archivos subidos (y su miniatura) y el logo de la clínica se guardan en el navegador de quien los abrió; la segunda vez abren al instante. Solo en ese navegador (nunca en un intermediario); un archivo subido nunca cambia y el logo cambia de dirección al cambiarlo.
+- **Pantallas en segundo plano:** 3 segundos después de entrar, el navegador baja las demás pantallas mientras se trabaja; luego abren sin esperar. Con «ahorro de datos» del celular no baja nada por adelantado.
+- **Avisos sin consultas repetidas:** al entrar ya no se revisan dos veces seguidas (si se revisaron hace menos de 5 segundos, no se repite). Se siguen revisando cada 30 s; corregir el token de facturación los revisa al momento.
+- Base de datos: columna nueva para la miniatura (la migración corre sola al publicar).
+
+### Actualización de versiones (9 dic)
+- Angular 22.2 → **22.3.2** (CLI y build 22.3.0, CDK 22.3.2), Tailwind 4.3.3 → **4.3.5**, NestJS 12.3 → **12.6.3** (config 12.1.1, jwt 12.0.5, throttler 6.8.0, cli 12.0.15). Solo versiones menores estables: no cambia nada en pantalla.
+- Correcciones de seguridad sin cambios incompatibles (`npm audit fix`): DOMPurify (usado por el PDF) y cross-spawn, rimraf y zip-stream en el servidor.
+- Quedan avisos en Prisma (`effect`) y ExcelJS (archiver/unzipper) que solo se arreglan bajando de versión: se esperan sus próximas versiones.
+
 ### Nota de venta → boleta o factura, y totales solo para el administrador (8 dic)
 - **Emitir boleta desde una nota de venta:** si el cliente pide comprobante después del cobro, en **Comprobantes → Notas de venta** cada nota vigente tiene el botón **«Emitir boleta»** (y en su ticket, **«Emitir boleta o factura»**). No cobra de nuevo, no toca la caja, el stock ni la cuenta del cliente.
   - La ventana **«Boleta o factura de NV-…»** muestra lo cobrado, Boleta/Factura (con la etiqueta «Simulación» si aplica), a nombre de quién sale y la fecha. Factura: el RUC guardado del cliente sale listo con «Cambiar»; si no, se escribe y se guarda en su ficha.

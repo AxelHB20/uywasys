@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { AuditService } from '../common/audit/audit.service.js';
@@ -55,6 +56,9 @@ export interface AttachmentView {
   createdBy: { id: number; fullName: string };
 }
 
+/** Lado mayor de la miniatura: el cuadrito mide ~150 px, así que se ve nítida en pantallas de alta densidad */
+const THUMB_SIDE = 480;
+
 /** Imágenes o PDF, reconocidos por sus primeros bytes (no por la extensión) */
 export function detectAttachmentType(buffer: Buffer): string | null {
   const image = detectImageType(buffer);
@@ -88,6 +92,8 @@ function safeName(name: string, mime: string): string {
  */
 @Injectable()
 export class AttachmentsService {
+  private readonly logger = new Logger(AttachmentsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -179,6 +185,57 @@ export class AttachmentsService {
       mime: row.mime,
       fileName: row.fileName,
     };
+  }
+
+  /**
+   * Miniatura para la lista de archivos (WebP de hasta 480 px, ~20–40 kB): la lista no baja la
+   * imagen completa. Se crea la primera vez que se pide y se guarda; el original no se toca.
+   * Si la imagen no se puede leer, devuelve el original (la lista nunca queda sin foto).
+   */
+  async thumb(
+    clinicId: number,
+    id: number,
+  ): Promise<{ data: Buffer; mime: string; fileName: string }> {
+    const row = await this.prisma.attachment.findFirst({
+      where: { id, clinicId },
+      select: { mime: true, fileName: true, file: { select: { thumb: true } } },
+    });
+    if (!row?.file) throw new NotFoundException('El archivo no existe');
+    if (!row.mime.startsWith('image/'))
+      throw new NotFoundException('Ese archivo no tiene miniatura');
+    const fileName = row.fileName.replace(/\.[^.]+$/, '') + '-mini.webp';
+    if (row.file.thumb)
+      return {
+        data: Buffer.from(row.file.thumb),
+        mime: 'image/webp',
+        fileName,
+      };
+    const original = await this.file(clinicId, id);
+    let data: Buffer;
+    try {
+      // Se carga recién aquí: si la librería de imágenes faltara, solo no hay miniatura (el resto anda)
+      const { default: sharp } = await import('sharp');
+      data = await sharp(original.data, { failOn: 'none' })
+        .rotate()
+        .resize(THUMB_SIDE, THUMB_SIDE, {
+          fit: 'inside',
+          withoutEnlargement: true,
+        })
+        .webp({ quality: 72 })
+        .toBuffer();
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo crear la miniatura del archivo ${id}: ${String(error)}`,
+      );
+      return original;
+    }
+    // Más pesada que el original (imagen ya chiquita): se usa el original
+    if (data.length >= original.data.length) return original;
+    await this.prisma.attachmentFile.update({
+      where: { attachmentId: id },
+      data: { thumb: new Uint8Array(data) },
+    });
+    return { data, mime: 'image/webp', fileName };
   }
 
   async void(

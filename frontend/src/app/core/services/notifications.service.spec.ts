@@ -43,7 +43,7 @@ describe('NotificationsService (campana y avisos)', () => {
     expect(service.toasts()).toEqual([]);
     expect(service.unread()).toBe(1);
 
-    service.refresh();
+    service.refresh(true); // la siguiente revisión
     http
       .expectOne('/api/notifications')
       .flush(
@@ -60,6 +60,31 @@ describe('NotificationsService (campana y avisos)', () => {
     http.expectOne('/api/notifications/seen').flush({ seenAt: '2026-11-06T15:01:00Z' });
     service.dismiss('arrival:2');
     expect(service.toasts()).toEqual([]);
+  });
+
+  it('no repite la consulta si se acaba de hacer (al entrar coinciden dos señales); forzada sí', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      service.start(destroy);
+      // Mientras la primera va en camino, otra señal no pide de nuevo
+      service.refresh();
+      http.expectOne('/api/notifications').flush(view([]));
+      // Recién llegada: tampoco
+      service.refresh();
+      http.expectNone('/api/notifications');
+      // Pasado un rato (volver a la pestaña), sí
+      vi.advanceTimersByTime(6_000);
+      service.refresh();
+      http.expectOne('/api/notifications').flush(view([]));
+      // Después de corregir algo que cambia los avisos, se revisa ya
+      service.refresh(true);
+      http.expectOne('/api/notifications').flush(view([]));
+      // La revisión automática sigue: a los 30 s
+      vi.advanceTimersByTime(30_000);
+      http.expectOne('/api/notifications').flush(view([]));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('textos de cada aviso', () => {

@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
+import sharp from 'sharp';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -162,6 +163,89 @@ describe('Adjuntos y consentimientos (e2e)', () => {
       .set('Cookie', cookies.vet)
       .expect(200);
     expect(list.body).toHaveLength(1);
+  });
+
+  it('radiografía grande: la lista usa una miniatura liviana; el original queda igual; se guardan en el navegador', async () => {
+    // Imagen real de 1600×1200 con ruido (no se comprime casi nada, como una radiografía)
+    const raw = Buffer.alloc(1600 * 1200 * 3);
+    for (let i = 0; i < raw.length; i++) raw[i] = (i * 2654435761) >>> 24;
+    const big = await sharp(raw, {
+      raw: { width: 1600, height: 1200, channels: 3 },
+    })
+      .png()
+      .toBuffer();
+    const up = await http()
+      .post(`/api/pets/${ids.pet}/attachments`)
+      .set('Cookie', cookies.reception)
+      .field('kind', 'IMAGING')
+      .field('title', 'Rx cadera')
+      .attach('file', big, 'rx.png')
+      .expect(201);
+
+    const thumb = await http()
+      .get(`/api/attachments/${up.body.id}/thumb`)
+      .set('Cookie', cookies.vet)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(thumb.headers['content-type']).toBe('image/webp');
+    expect(thumb.headers['cache-control']).toBe(
+      'private, max-age=31536000, immutable',
+    );
+    const meta = await sharp(thumb.body as Buffer).metadata();
+    expect(Math.max(meta.width!, meta.height!)).toBe(480);
+    expect((thumb.body as Buffer).length).toBeLessThan(big.length / 4);
+    // Se guarda: la segunda vez sale de la base, igual
+    const stored = await prisma.attachmentFile.findUniqueOrThrow({
+      where: { attachmentId: up.body.id },
+    });
+    expect(Buffer.from(stored.thumb!).equals(thumb.body as Buffer)).toBe(true);
+
+    // El original no cambia y también se guarda en el navegador
+    const original = await http()
+      .get(`/api/attachments/${up.body.id}/file`)
+      .set('Cookie', cookies.vet)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect((original.body as Buffer).equals(big)).toBe(true);
+    expect(original.headers['cache-control']).toBe(
+      'private, max-age=31536000, immutable',
+    );
+
+    // PDF: no tiene miniatura. Caja no la ve. Otra clínica no la ve.
+    await http()
+      .get(`/api/attachments/${ids.attachment}/thumb`)
+      .set('Cookie', cookies.vet)
+      .expect(404);
+    await http()
+      .get(`/api/attachments/${up.body.id}/thumb`)
+      .set('Cookie', cookies.cashier)
+      .expect(403);
+    const notFound = await http()
+      .get(`/api/attachments/${up.body.id}/thumb`)
+      .set('Cookie', cookies.other)
+      .expect(404);
+    expect(notFound.headers['cache-control']).toBeUndefined();
+
+    // Imagen que no se puede leer: la lista muestra el original, sin romperse
+    await prisma.attachmentFile.update({
+      where: { attachmentId: up.body.id },
+      data: { thumb: null, data: new Uint8Array(png(3000)) },
+    });
+    const fallback = await http()
+      .get(`/api/attachments/${up.body.id}/thumb`)
+      .set('Cookie', cookies.vet)
+      .expect(200);
+    expect(fallback.headers['content-type']).toBe('image/png');
   });
 
   it('un archivo equivocado se anula (quien lo subió o el administrador)', async () => {

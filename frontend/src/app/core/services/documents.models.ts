@@ -80,6 +80,8 @@ export interface ConsentInput {
 }
 
 export const attachmentUrl = (id: number) => `/api/attachments/${id}/file`;
+/** Miniatura (WebP de hasta 480 px) para la lista de archivos; el original es attachmentUrl */
+export const attachmentThumbUrl = (id: number) => `/api/attachments/${id}/thumb`;
 
 /** "1.2 MB", "340 KB" */
 export function fileSize(bytes: number): string {

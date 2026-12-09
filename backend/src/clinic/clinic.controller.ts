@@ -5,13 +5,16 @@ import {
   Get,
   Patch,
   Put,
+  Query,
   Req,
+  Res,
   StreamableFile,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { IMMUTABLE_PRIVATE } from '../common/http/cache.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { CurrentUser } from '../common/auth/current-user.decorator.js';
 import { Roles } from '../common/auth/roles.decorator.js';
@@ -89,9 +92,14 @@ export class ClinicController {
   }
 
   @Get('logo')
-  async logo(@CurrentUser() user: AuthUser): Promise<StreamableFile> {
+  async logo(
+    @CurrentUser() user: AuthUser,
+    @Query('v') version: string | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
     const { data, mime } = await this.clinic.getLogo(user.clinicId);
-    // La URL lleva la versión (?v=...), así que el navegador puede guardarlo en caché sin vencer.
+    // La URL lleva la versión (?v=...): al cambiar el logo cambia la URL, así que se guarda sin vencer
+    if (version) res.setHeader('Cache-Control', IMMUTABLE_PRIVATE);
     return new StreamableFile(data, {
       type: mime,
       disposition: 'inline',

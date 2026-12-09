@@ -26,7 +26,7 @@ describe('PetDocumentsComponent (archivos y consentimientos)', () => {
 
   afterEach(() => http.verify());
 
-  function render(role: 'VET' | 'RECEPTION' | 'CASHIER') {
+  function render(role: 'VET' | 'RECEPTION' | 'CASHIER', files: Attachment[] = [lab]) {
     TestBed.configureTestingModule({
       imports: [PetDocumentsComponent],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
@@ -37,7 +37,7 @@ describe('PetDocumentsComponent (archivos y consentimientos)', () => {
     fixture.componentRef.setInput('petId', 3);
     fixture.componentRef.setInput('visitId', 21);
     fixture.detectChanges();
-    http.expectOne('/api/pets/3/attachments').flush([lab]);
+    http.expectOne('/api/pets/3/attachments').flush(files);
     http.expectOne('/api/pets/3/consents').flush([
       {
         id: 5,
@@ -87,6 +87,24 @@ describe('PetDocumentsComponent (archivos y consentimientos)', () => {
     req.flush({ ...lab, id: 8, title: 'Rx tórax' });
     fixture.detectChanges();
     expect(el.textContent).toContain('Rx tórax');
+  });
+
+  it('la lista muestra la miniatura de la radiografía; al abrirla se ve el original', () => {
+    const rx: Attachment = {
+      ...lab,
+      id: 9,
+      kind: 'IMAGING',
+      title: 'Rx cadera',
+      fileName: 'rx.png',
+      mime: 'image/png',
+    };
+    const fixture = render('VET', [rx]);
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('li img')!.getAttribute('src')).toBe('/api/attachments/9/thumb');
+    el.querySelector<HTMLButtonElement>('button[aria-label="Ver Rx cadera"]')!.click();
+    fixture.detectChanges();
+    const srcs = [...document.querySelectorAll('img')].map((i) => i.getAttribute('src'));
+    expect(srcs).toContain('/api/attachments/9/file');
   });
 
   it('recepción sube archivos pero no toma consentimientos; caja solo mira', () => {

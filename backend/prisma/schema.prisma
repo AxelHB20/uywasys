@@ -1434,6 +1434,8 @@ model Attachment {
 model AttachmentFile {
   attachmentId Int        @id @map("attachment_id")
   data         Bytes
+  /// Miniatura WebP para la lista de archivos (se crea la primera vez que se pide)
+  thumb        Bytes?
   attachment   Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
 
   @@map("attachment_files")

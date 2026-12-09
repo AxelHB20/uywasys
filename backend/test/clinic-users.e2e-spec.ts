@@ -179,6 +179,15 @@ describe('Clínica y usuarios (e2e)', () => {
       .set('Cookie', adminCookie)
       .expect(200);
     expect(image.headers['content-type']).toBe('image/png');
+    // Sin versión no se guarda; con la versión de la URL (cambia al cambiar el logo), sí
+    expect(image.headers['cache-control']).toBeUndefined();
+    const versioned = await http()
+      .get(upload.body.logoUrl)
+      .set('Cookie', adminCookie)
+      .expect(200);
+    expect(versioned.headers['cache-control']).toBe(
+      'private, max-age=31536000, immutable',
+    );
 
     await http()
       .put('/api/clinic/logo')

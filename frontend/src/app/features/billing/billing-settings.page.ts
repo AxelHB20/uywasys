@@ -212,7 +212,7 @@ export class BillingSettingsPage {
         this.tokenControl.reset('');
         this.settings.set(s);
         // El aviso de "facturación detenida" se apaga ya, sin esperar a la próxima consulta
-        this.center.refresh();
+        this.center.refresh(true);
         this.toast.success(
           'Token actualizado y probado. Los comprobantes que esperaban se envían solos.',
         );
@@ -283,7 +283,7 @@ export class BillingSettingsPage {
       next: (s) => this.settings.update((cur) => (cur ? { ...cur, health: s.health } : s)),
       error: () => undefined,
     });
-    this.center.refresh();
+    this.center.refresh(true);
   }
 
   /** Días desde que se guardó el token (Mifact lo cambia cada ~6 meses) */

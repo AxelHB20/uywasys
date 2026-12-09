@@ -27,6 +27,8 @@ interface Prefs {
 
 const VISIBLE_EVERY = 30_000;
 const HIDDEN_EVERY = 90_000;
+/** Dos revisiones seguidas dentro de este tiempo traen lo mismo: la segunda no se hace */
+const REFRESH_GAP_MS = 5_000;
 const MAX_TOASTS = 3;
 
 /**
@@ -69,12 +71,15 @@ export class NotificationsService {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private subs: Subscription | null = null;
   private running = false;
+  private inFlight = false;
+  private lastAt = 0;
 
   /** Lo llama la cabecera al entrar a la app; se detiene al salir */
   start(destroyRef: DestroyRef): void {
     if (this.running) return;
     this.running = true;
     this.known = null;
+    this.lastAt = 0;
     this.prefs.set(this.readPrefs());
     this.subs = this.router.events
       .pipe(
@@ -95,14 +100,27 @@ export class NotificationsService {
     this.refresh();
   }
 
-  refresh(): void {
+  /**
+   * Revisa los avisos. Si ya se revisaron hace un momento (o la consulta va en camino), no repite:
+   * al entrar coinciden "arrancó la app" y "se abrió la pantalla", y la segunda sobraba.
+   * `force`: después de algo que cambia los avisos (p. ej. corregir el token), se revisa ya.
+   */
+  refresh(force = false): void {
+    const now = Date.now();
+    if (!force && (this.inFlight || now - this.lastAt < REFRESH_GAP_MS)) return;
     if (this.timer) clearTimeout(this.timer);
+    this.lastAt = now;
+    this.inFlight = true;
     this.http.get<NotificationsView>('/api/notifications').subscribe({
       next: (v) => {
+        this.inFlight = false;
         this.apply(v);
         this.schedule();
       },
-      error: () => this.schedule(),
+      error: () => {
+        this.inFlight = false;
+        this.schedule();
+      },
     });
   }
 
