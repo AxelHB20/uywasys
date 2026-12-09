@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  Injector,
+  afterNextRender,
   effect,
   inject,
   input,
@@ -152,6 +154,17 @@ const present = <T extends object>(v: T | null | undefined): T | null =>
               }
             }
           </p>
+          @if (proposal(); as saved) {
+            <button
+              type="button"
+              class="mt-1 inline-flex min-h-8 cursor-pointer items-center gap-1 text-left text-xs font-medium text-anil-700 hover:text-anil-800"
+              data-testid="buyer-use-saved"
+              (click)="useSaved()"
+            >
+              <app-icon name="chevron-left" class="size-3.5 shrink-0" />
+              Usar el guardado: {{ saved.name }}
+            </button>
+          }
         </div>
 
         @if (showCard()) {
@@ -314,6 +327,7 @@ export class BuyerFieldsComponent {
   /** Lápiz de la tarjeta: muestra la dirección (y el nombre si no vino de SUNAT/RENIEC) */
   protected readonly editing = signal(false);
   protected readonly emailOpen = signal(false);
+  private readonly injector = inject(Injector);
 
   /** El nombre vino de SUNAT o RENIEC: no se edita (debe coincidir con el documento) */
   protected officialName(): boolean {
@@ -408,6 +422,11 @@ export class BuyerFieldsComponent {
       : `Si ${name} no tiene documento, se guardará en su ficha.`;
   }
 
+  /**
+   * "Cambiar": el RUC guardado queda seleccionado (se escribe encima, sin borrar) y lo guardado
+   * cuenta como llenado por el sistema: al escribir otro RUC, su razón social y dirección lo
+   * reemplazan (si no, la factura saldría con el RUC de una empresa y el nombre de otra).
+   */
   protected change(): void {
     const p = this.proposal();
     const form = this.form();
@@ -420,8 +439,26 @@ export class BuyerFieldsComponent {
         email: p.email ?? '',
       });
       this.numberOk.set(true);
+      this.autoName = p.name;
+      this.autoAddress = p.address ?? '';
     }
-    queueMicrotask(() => document.getElementById('buyer-doc')?.focus());
+    afterNextRender(
+      () => {
+        const input = document.getElementById('buyer-doc') as HTMLInputElement | null;
+        input?.focus();
+        input?.select();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Volver a lo guardado en la ficha (se arrepintió de cambiar) */
+  protected useSaved(): void {
+    if (!this.proposal()) return;
+    this.info.set(null);
+    this.lookupState.set('idle');
+    this.editing.set(false);
+    this.form().disable();
   }
 
   private setup(form: BuyerForm, mode: BuyerMode, clientId: number | null): void {

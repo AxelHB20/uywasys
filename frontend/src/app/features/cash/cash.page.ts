@@ -796,6 +796,10 @@ export class CashPage {
   });
 
   constructor() {
+    // Al cerrar el cobro se olvidan los datos de facturación pedidos (el próximo trae lo de la ficha)
+    effect(() => {
+      if (!this.modal()) untracked(() => this.billing.forgetBuyers());
+    });
     this.load();
     this.billing.status().subscribe({
       next: (status) => this.billingStatus.set(status),
@@ -847,12 +851,13 @@ export class CashPage {
   protected load(): void {
     this.loading.set(true);
     this.loadError.set(null);
+    // "Por cobrar" no depende de la caja: se pide a la vez (un viaje menos al servidor)
+    this.loadPending();
     this.cash.current().subscribe({
       next: (session) => {
         this.current.set(session);
         this.loading.set(false);
-        if (session) this.loadPending();
-        else this.loadLastClosed();
+        if (!session) this.loadLastClosed();
       },
       error: (error: unknown) => {
         this.loading.set(false);
@@ -888,12 +893,12 @@ export class CashPage {
   /** Actualiza caja y "Por cobrar" en silencio (sin esqueleto ni errores a la vista) */
   private refreshQuiet(): void {
     if (this.modal() || !this.current() || this.document.visibilityState !== 'visible') return;
+    this.loadPending();
     this.cash.current().subscribe({
       next: (session) => {
         if (this.modal()) return;
         this.current.set(session);
-        if (session) this.loadPending();
-        else this.loadLastClosed();
+        if (!session) this.loadLastClosed();
       },
       error: () => undefined,
     });
@@ -977,6 +982,7 @@ export class CashPage {
     this.visits.account(clientId).subscribe({
       next: (acc) => {
         this.account.set(acc);
+        this.prefetchBuyer(acc.client.number !== 0 ? acc.client.id : null);
         this.selected.set(new Set(acc.pending.map((c) => c.id)));
         this.amount.setValue(acc.pendingTotal || null);
         this.payments = paymentForm(acc.pendingTotal);
@@ -1172,6 +1178,16 @@ export class CashPage {
   protected pickClient(client: ClientSummary): void {
     this.saleClient.set(client);
     this.clientSearch.setValue('');
+    this.prefetchBuyer(client.id);
+  }
+
+  /**
+   * Los datos de facturación del cliente se piden al abrir el cobro (o elegir el cliente), junto
+   * con lo demás: elegir "Factura" ya no espera, y alternar boleta ↔ factura no repite la consulta.
+   */
+  private prefetchBuyer(clientId: number | null): void {
+    if (!clientId || !this.billingStatus()?.enabled) return;
+    this.billing.buyer(clientId, true).subscribe({ error: () => undefined });
   }
 
   protected addSaleLine(option: CatalogOption): void {

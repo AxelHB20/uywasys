@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, shareReplay, tap } from 'rxjs';
 import {
   BillingSettings,
   BillingSettingsInput,
@@ -14,10 +14,20 @@ import {
   DocumentSummary,
 } from './billing.models';
 
+interface Cached<T> {
+  at: number;
+  req: Observable<T>;
+}
+/** Por si quedó algo de un cobro anterior (se limpia al cerrar el cobro) */
+const BUYER_TTL_MS = 2 * 60_000;
+const LOOKUP_TTL_MS = 30 * 60_000;
+
 /** Facturación electrónica: configuración del PSE y comprobantes emitidos. */
 @Injectable({ providedIn: 'root' })
 export class BillingService {
   private readonly http = inject(HttpClient);
+  private readonly buyers = new Map<number, Cached<BuyerProposal | null>>();
+  private readonly lookups = new Map<string, Cached<LookupResult | null>>();
 
   status(): Observable<BillingStatus> {
     return this.http.get<BillingStatus>('/api/billing/status');
@@ -60,16 +70,47 @@ export class BillingService {
     return this.http.post<DocumentSummary>(`/api/billing/documents/${id}/retry`, {});
   }
 
-  /** Datos de facturación que se proponen para el cliente; null si no tiene */
-  buyer(clientId: number): Observable<BuyerProposal | null> {
-    return this.http.get<BuyerProposal | null>(`/api/billing/buyer/${clientId}`);
+  /**
+   * Datos de facturación que se proponen para el cliente; null si no tiene. Se piden una vez por
+   * cobro: el cobro los trae al abrirse (fresh) y alternar boleta ↔ factura reusa la respuesta.
+   */
+  buyer(clientId: number, fresh = false): Observable<BuyerProposal | null> {
+    const hit = this.buyers.get(clientId);
+    if (!fresh && hit && Date.now() - hit.at < BUYER_TTL_MS) return hit.req;
+    const req = this.http
+      .get<BuyerProposal | null>(`/api/billing/buyer/${clientId}`)
+      .pipe(tap({ error: () => this.buyers.delete(clientId) }), shareReplay(1));
+    this.buyers.set(clientId, { at: Date.now(), req });
+    return req;
   }
 
-  /** Nombre de un RUC o DNI (lo que tiene la clínica o APISPERU); null = escribirlo a mano */
+  /** Al cerrar el cobro se olvidan: el próximo trae lo que tenga la ficha en ese momento */
+  forgetBuyers(): void {
+    this.buyers.clear();
+  }
+
+  /**
+   * Nombre de un RUC o DNI (lo que tiene la clínica o APISPERU); null = escribirlo a mano.
+   * Lo encontrado se recuerda un rato: escribir otra vez el mismo número no vuelve a consultar.
+   * Lo no encontrado no se recuerda (pudo ser SUNAT caído).
+   */
   lookup(type: 'RUC' | 'DNI', number: string): Observable<LookupResult | null> {
-    return this.http.get<LookupResult | null>('/api/billing/lookup', {
-      params: { type, number },
-    });
+    const key = `${type}:${number}`;
+    const hit = this.lookups.get(key);
+    if (hit && Date.now() - hit.at < LOOKUP_TTL_MS) return hit.req;
+    const req = this.http
+      .get<LookupResult | null>('/api/billing/lookup', { params: { type, number } })
+      .pipe(
+        tap({
+          next: (r) => {
+            if (!r || !Object.keys(r).length) this.lookups.delete(key);
+          },
+          error: () => this.lookups.delete(key),
+        }),
+        shareReplay(1),
+      );
+    this.lookups.set(key, { at: Date.now(), req });
+    return req;
   }
 
   /** Datos de la hoja A4 del comprobante */

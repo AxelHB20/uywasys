@@ -118,20 +118,22 @@ describe('CashPage (caja)', () => {
         .flush({ items: lastClosed ? [{ id: lastClosed.id, status: 'CLOSED' }] : [] });
       if (lastClosed) http.expectOne(`/api/cash/sessions/${lastClosed.id}`).flush(lastClosed);
     }
-    if (current)
-      http.expectOne('/api/cash/pending').flush(
-        pendingList ?? [
-          {
-            client: account.client,
-            balance: 110,
-            charges: 2,
-            since: '2026-10-28T13:10:00Z',
-            last: '2026-10-28T13:10:00Z',
-            pets: ['Toby'],
-            sources: ['GROOMING'],
-          },
-        ],
-      );
+    // "Por cobrar" se pide a la vez que la caja (con la caja cerrada no se muestra)
+    http.expectOne('/api/cash/pending').flush(
+      !current
+        ? []
+        : (pendingList ?? [
+            {
+              client: account.client,
+              balance: 110,
+              charges: 2,
+              since: '2026-10-28T13:10:00Z',
+              last: '2026-10-28T13:10:00Z',
+              pets: ['Toby'],
+              sources: ['GROOMING'],
+            },
+          ]),
+    );
     fixture.detectChanges();
     return fixture;
   }
@@ -776,6 +778,8 @@ describe('CashPage (caja)', () => {
     const el: HTMLElement = fixture.nativeElement;
     el.querySelector<HTMLButtonElement>('[aria-label="Cobrar a Rosa Quispe"]')!.click();
     http.expectOne('/api/clients/7/account').flush(account);
+    // Los datos de facturación se piden al abrir el cobro
+    http.expectOne('/api/billing/buyer/7').flush(null);
     fixture.detectChanges();
     await tick();
     fixture.detectChanges();
@@ -828,6 +832,8 @@ describe('CashPage (caja)', () => {
     const el: HTMLElement = fixture.nativeElement;
     el.querySelector<HTMLButtonElement>('[aria-label="Cobrar a Rosa Quispe"]')!.click();
     http.expectOne('/api/clients/7/account').flush(account);
+    // Los datos de facturación se piden al abrir el cobro
+    http.expectOne('/api/billing/buyer/7').flush(null);
     fixture.detectChanges();
     await tick();
     fixture.detectChanges();
@@ -865,6 +871,62 @@ describe('CashPage (caja)', () => {
     req.flush({ id: 51, code: 'NV-000004', document: { code: 'B001-00000002' } });
   });
 
+  it('"Cambiar" el RUC guardado: se escribe encima y la razón social es la del RUC nuevo', async () => {
+    const fixture = render(session, {
+      enabled: true,
+      provider: 'SIMULATED',
+      production: false,
+      simulated: true,
+    });
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('[aria-label="Cobrar a Rosa Quispe"]')!.click();
+    http.expectOne('/api/clients/7/account').flush(account);
+    http.expectOne('/api/billing/buyer/7').flush({
+      docNumber: '20601847834',
+      name: 'OSYS COMPANY S.A.C.',
+      address: 'Calle Melchormalo 125',
+      email: null,
+    });
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+    const dialog = el.querySelector('dialog[open]')!;
+    dialog.querySelector<HTMLButtonElement>('[role="radio"][data-value="FACTURA"]')!.click();
+    fixture.detectChanges();
+    await tick();
+    fixture.detectChanges();
+    button(dialog, 'Cambiar').click();
+    fixture.detectChanges();
+    await tick();
+    const ruc = dialog.querySelector<HTMLInputElement>('#buyer-doc')!;
+    // El RUC guardado queda seleccionado: se escribe encima sin borrarlo
+    expect(document.activeElement).toBe(ruc);
+    expect([ruc.selectionStart, ruc.selectionEnd]).toEqual([0, 11]);
+    ruc.value = '20131312955';
+    ruc.dispatchEvent(new Event('input'));
+    await new Promise((r) => setTimeout(r, 300));
+    http
+      .expectOne((r) => r.url === '/api/billing/lookup')
+      .flush({
+        name: 'ALBERGUE PATITAS FELICES SAC',
+        address: 'Av. Lima 123',
+        status: 'ACTIVO',
+        condition: 'HABIDO',
+        source: 'APISPERU',
+      });
+    fixture.detectChanges();
+    const card = dialog.querySelector('[data-testid="buyer-card"]')!;
+    expect(card.textContent).toContain('ALBERGUE PATITAS FELICES SAC');
+    expect(card.textContent).toContain('Av. Lima 123');
+    expect(card.textContent).not.toContain('OSYS');
+    // Se arrepiente: vuelve a lo guardado con un toque
+    dialog.querySelector<HTMLButtonElement>('[data-testid="buyer-use-saved"]')!.click();
+    fixture.detectChanges();
+    expect(dialog.querySelector('[data-testid="buyer-summary"]')!.textContent).toContain(
+      'OSYS COMPANY S.A.C.',
+    );
+  });
+
   it('si el cliente ya tiene datos de facturación, la factura los muestra y no pide nada', async () => {
     const fixture = render(session, {
       enabled: true,
@@ -893,6 +955,15 @@ describe('CashPage (caja)', () => {
     expect(dialog.querySelector('[data-testid="buyer-summary"]')!.textContent).toContain(
       'RUC 20601847834',
     );
+    // Boleta ↔ factura no vuelve a pedir los datos (se pidieron una vez al abrir el cobro)
+    const radio = (v: string) =>
+      dialog.querySelector<HTMLButtonElement>(`[role="radio"][data-value="${v}"]`)!;
+    radio('BOLETA').click();
+    fixture.detectChanges();
+    radio('FACTURA').click();
+    fixture.detectChanges();
+    http.expectNone('/api/billing/buyer/7');
+    expect(dialog.querySelector('[data-testid="buyer-summary"]')).not.toBeNull();
     button(dialog, 'Exacto').click();
     fixture.detectChanges();
     button(dialog, 'Cobrar S/').click();

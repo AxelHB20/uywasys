@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Caja más ágil y factura sin errores de razón social (8 dic)
+- **Factura al instante:** los datos de facturación del cliente se piden una sola vez al abrir el cobro (o al elegir el cliente en Venta de mostrador). Elegir «Factura» ya no bloquea el RUC mientras carga y alternar boleta ↔ factura no repite la consulta (antes, una por cada cambio).
+- **Corregido:** al tocar «Cambiar» y escribir el RUC de otra empresa, quedaba la razón social y la dirección de la empresa anterior (la factura habría salido con el RUC de una y el nombre de otra). Ahora se reemplazan por las del RUC nuevo; lo escrito a mano se respeta.
+- **«Cambiar» sin borrar:** el RUC guardado queda seleccionado y con el cursor, se escribe encima. Debajo, **«Usar el guardado: …»** vuelve a lo de la ficha con un toque.
+- **RUC repetido:** si se escribe un RUC o DNI ya encontrado, no se vuelve a consultar (lo no encontrado sí, por si SUNAT estaba caído).
+- **Caja:** «Por cobrar» se pide al mismo tiempo que la caja abierta (un viaje menos al servidor al entrar).
+
 ### Caja: cobro de otro día y cuentas atrasadas (8 dic)
 - **Cobro de otro día** (en «Cobrar» y en «Venta de mostrador», el mismo panel): si una venta de ayer o anteayer no se registró, la boleta o factura puede salir con esa fecha.
   - Junto a «Comprobante» hay una pastilla **«📅 Hoy 08/12»** que abre el panel (con una animación corta; sin movimiento si el equipo tiene «reducir movimiento»). Elegir **Ayer** o **Anteayer** lo aplica y cierra el panel, para que «Recibido» quede a la vista; la pastilla queda en azul («Ayer 07/12») y mide siempre lo mismo, así no salta de línea. **Hoy** vuelve al cobro normal.
