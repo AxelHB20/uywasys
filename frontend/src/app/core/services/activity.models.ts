@@ -217,6 +217,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'billing.to_factura': 'Cambió una boleta a factura',
   'billing.reissue': 'Corrigió un comprobante rechazado',
   'billing.backdated': 'Emitió un comprobante con fecha anterior',
+  'billing.from_sale_note': 'Emitió boleta o factura de una nota de venta',
   'hospitalization.admit': 'Internó a una mascota',
   'hospitalization.order': 'Indicó un tratamiento de internamiento',
   'hospitalization.order_stop': 'Suspendió una indicación de internamiento',
@@ -435,6 +436,7 @@ const KEY_LABELS: Record<string, string> = {
   transport: 'Movilidad',
   charged: 'Se cobró',
   fechaEmision: 'Fecha de emisión',
+  notaDeVenta: 'Nota de venta',
 };
 
 const VALUE_LABELS: Record<string, Record<string, string>> = {

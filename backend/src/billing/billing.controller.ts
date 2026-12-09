@@ -21,6 +21,7 @@ import { CASH_ROLES } from '../common/auth/staff-roles.js';
 import {
   BillingSettingsDto,
   DocumentsQuery,
+  IssueSaleNoteDto,
   LookupQuery,
   ReportQuery,
   ToFacturaDto,
@@ -132,6 +133,26 @@ export class BillingController {
     return this.billing.printView(user.clinicId, id);
   }
 
+  /** Boleta o factura de una nota de venta: no cobra de nuevo ni toca la caja. */
+  @Roles(...CASH_ROLES)
+  @Post('sale-notes/:receiptId/issue')
+  async issueFromSaleNote(
+    @CurrentUser() user: AuthUser,
+    @Param('receiptId', ParseIntPipe) receiptId: number,
+    @Body() dto: IssueSaleNoteDto,
+    @Req() req: Request,
+  ): Promise<DocumentSummary> {
+    const doc = await this.billing.issueFromSaleNote(
+      user,
+      receiptId,
+      dto.document,
+      dto.buyer,
+      req.ip,
+    );
+    this.sender.dispatch();
+    return doc;
+  }
+
   /** Cambia una boleta por factura: nota de crédito de la boleta y factura por el mismo detalle. */
   @Roles(...CASH_ROLES)
   @Post('documents/:id/factura')
@@ -163,7 +184,7 @@ export class BillingController {
   @Roles(...CASH_ROLES)
   @Get('documents')
   list(@CurrentUser() user: AuthUser, @Query() query: DocumentsQuery) {
-    return this.billing.list(user.clinicId, query);
+    return this.billing.list(user.clinicId, query, user.role === 'ADMIN');
   }
 
   @Roles('ADMIN')

@@ -330,10 +330,16 @@ describe('Comprobantes electrónicos (e2e)', () => {
     expect(found.body.items.map((d: { code: string }) => d.code)).toEqual([
       'B001-00000003',
     ]);
-    // El resumen resta la nota de crédito
-    const all = await http()
+    // El resumen (ventas de la clínica) es solo del administrador y resta la nota de crédito
+    const asCashier = await http()
       .get('/api/billing/documents')
       .set('Cookie', cookies.cashier)
+      .expect(200);
+    expect(asCashier.body.summary).toBeNull();
+    expect(asCashier.body.items.length).toBeGreaterThan(0);
+    const all = await http()
+      .get('/api/billing/documents')
+      .set('Cookie', cookies.admin)
       .expect(200);
     const sum = all.body.summary;
     expect(sum.annulled).toBe(1);
@@ -695,6 +701,118 @@ describe('Comprobantes electrónicos (e2e)', () => {
       expect(new Date(row.registeredAt).getTime()).toBeGreaterThan(
         Date.now() - 60_000,
       );
+    });
+
+    it('nota de venta → boleta después: sin cobrar de nuevo, con la fecha del cobro hasta anteayer y una sola vez', async () => {
+      const today = clinicDay('America/Lima');
+      const ago = (n: number) =>
+        new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
+      const note = async (daysAgo: number) => {
+        const res = await sale({ document: 'NOTE' }).expect(201);
+        await prisma.receipt.update({
+          where: { id: res.body.receipt.id },
+          data: { createdAt: new Date(Date.now() - daysAgo * 86_400_000) },
+        });
+        return res.body.receipt as { id: number; code: string };
+      };
+      const issue = (
+        id: number,
+        body: Record<string, unknown>,
+        who = 'reception',
+      ) =>
+        http()
+          .post(`/api/billing/sale-notes/${id}/issue`)
+          .set('Cookie', cookies[who])
+          .send(body);
+      await login(clinicIds[0], 'VET', 'nvvet');
+      const movementsBefore = await prisma.cashMovement.count({
+        where: { clinicId: clinicIds[0] },
+      });
+
+      const yesterday = await note(1);
+      const doc = await issue(yesterday.id, { document: 'BOLETA' }).expect(201);
+      expect(doc.body).toMatchObject({
+        type: 'BOLETA',
+        issueDate: ago(1),
+        receiptId: yesterday.id,
+        saleNote: { code: yesterday.code },
+      });
+      // No mueve dinero
+      expect(
+        await prisma.cashMovement.count({ where: { clinicId: clinicIds[0] } }),
+      ).toBe(movementsBefore);
+      // Otra persona (o un segundo clic): no sale otra
+      const again = await issue(
+        yesterday.id,
+        { document: 'BOLETA' },
+        'cashier',
+      ).expect(409);
+      expect(again.body.message).toContain(`ya tiene boleta ${doc.body.code}`);
+
+      // Ya no está en Notas de venta; buscarla dice qué comprobante tiene
+      const notes = await http()
+        .get(`/api/cash/receipts?q=${yesterday.code}`)
+        .set('Cookie', cookies.reception)
+        .expect(200);
+      expect(notes.body.items).toEqual([]);
+      expect(notes.body.issued).toMatchObject({
+        code: yesterday.code,
+        receiptId: yesterday.id,
+        document: { id: doc.body.id, code: doc.body.code, issueDate: ago(1) },
+      });
+      // En Comprobantes se encuentra por el número de la nota de venta
+      const docs = await http()
+        .get(`/api/billing/documents?q=${yesterday.code}`)
+        .set('Cookie', cookies.reception)
+        .expect(200);
+      expect(docs.body.items.map((d: { id: number }) => d.id)).toEqual([
+        doc.body.id,
+      ]);
+      // El ticket del cobro pasa a ser la boleta, marcada como emitida desde la nota de venta
+      const ticket = await http()
+        .get(`/api/cash/receipts/${yesterday.id}`)
+        .set('Cookie', cookies.reception)
+        .expect(200);
+      expect(ticket.body.document).toMatchObject({
+        id: doc.body.id,
+        fromSaleNote: true,
+      });
+
+      // Más antigua que anteayer: sale con la fecha de hoy
+      const old = await note(5);
+      const late = await issue(old.id, { document: 'BOLETA' }).expect(201);
+      expect(late.body.issueDate).toBe(today);
+
+      // Anulada, o factura sin RUC: no se emite; el veterinario no cobra
+      const voided = await note(0);
+      await prisma.receipt.update({
+        where: { id: voided.id },
+        data: { status: 'VOID', voidedAt: new Date() },
+      });
+      const v = await issue(voided.id, { document: 'BOLETA' }).expect(409);
+      expect(v.body.message).toContain('anulada');
+      const walkIn = await note(0);
+      await issue(walkIn.id, { document: 'FACTURA' }).expect(400);
+      await issue(walkIn.id, { document: 'BOLETA' }, 'nvvet').expect(403);
+      const factura = await issue(walkIn.id, {
+        document: 'FACTURA',
+        buyer: osys,
+      }).expect(201);
+      expect(factura.body).toMatchObject({
+        type: 'FACTURA',
+        customerDocNumber: '20601847834',
+      });
+
+      const logs = await prisma.auditLog.findMany({
+        where: { clinicId: clinicIds[0], action: 'billing.from_sale_note' },
+        orderBy: { id: 'asc' },
+      });
+      expect(logs).toHaveLength(3);
+      expect(logs[0].data).toEqual({
+        notaDeVenta: yesterday.code,
+        comprobante: doc.body.code,
+        fechaEmision: ago(1).split('-').reverse().join('/'),
+      });
     });
 
     it('cliente varios pide factura: sale con el RUC escrito y no se guarda en ningún cliente', async () => {

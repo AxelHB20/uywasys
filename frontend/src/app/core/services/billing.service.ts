@@ -119,6 +119,18 @@ export class BillingService {
   }
 
   /** Cambia una boleta por factura (nota de crédito + factura nueva) */
+  /** Boleta o factura de una nota de venta (sin cobrar de nuevo) */
+  issueFromSaleNote(
+    receiptId: number,
+    document: 'BOLETA' | 'FACTURA',
+    buyer?: BuyerInput,
+  ): Observable<DocumentSummary> {
+    return this.http.post<DocumentSummary>(`/api/billing/sale-notes/${receiptId}/issue`, {
+      document,
+      ...(buyer ? { buyer } : {}),
+    });
+  }
+
   toFactura(id: number, buyer: BuyerInput): Observable<{ id: number; code: string }> {
     return this.http.post<{ id: number; code: string }>(`/api/billing/documents/${id}/factura`, {
       buyer,

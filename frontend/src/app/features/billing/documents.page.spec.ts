@@ -110,12 +110,23 @@ describe('DocumentsPage (comprobantes)', () => {
 
   afterEach(() => http.verify());
 
-  it('muestra el resumen, el estado ante SUNAT, las anuladas y lo que anula cada nota', async () => {
+  it('el resumen de ventas es solo del administrador', async () => {
+    const admin: HTMLElement = (await render('ADMIN')).nativeElement;
+    const list = admin.querySelector('[aria-label="Resumen del periodo"]')!;
+    expect(list.textContent).toContain('S/ 130.00'); // ventas netas
+    expect(list.textContent).toContain('1 comprobante anulado');
+  });
+
+  it('la caja no ve el resumen de ventas', async () => {
+    const el: HTMLElement = (await render('CASHIER')).nativeElement;
+    expect(el.querySelector('[aria-label="Resumen del periodo"]')).toBeNull();
+    expect(el.textContent).not.toContain('Ventas netas');
+  });
+
+  it('muestra el estado ante SUNAT, las anuladas y lo que anula cada nota', async () => {
     const el: HTMLElement = (await render('CASHIER')).nativeElement;
     const text = el.textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('2 comprobantes con problemas');
-    expect(text).toContain('S/ 130.00'); // ventas netas
-    expect(text).toContain('1 comprobante anulado');
     expect(text).toContain('Aceptado por SUNAT');
     expect(text).toContain('Anulado');
     expect(text).toContain('Con BC01-00000001');

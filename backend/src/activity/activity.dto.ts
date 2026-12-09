@@ -70,6 +70,7 @@ export const REVIEW_KINDS = {
     'billing.reissue',
     'billing.to_factura',
     'billing.backdated',
+    'billing.from_sale_note',
   ],
   people: [
     'user.deactivate',

@@ -4,12 +4,24 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Nota de venta → boleta o factura, y totales solo para el administrador (8 dic)
+- **Emitir boleta desde una nota de venta:** si el cliente pide comprobante después del cobro, en **Comprobantes → Notas de venta** cada nota vigente tiene el botón **«Emitir boleta»** (y en su ticket, **«Emitir boleta o factura»**). No cobra de nuevo, no toca la caja, el stock ni la cuenta del cliente.
+  - La ventana **«Boleta o factura de NV-…»** muestra lo cobrado, Boleta/Factura (con la etiqueta «Simulación» si aplica), a nombre de quién sale y la fecha. Factura: el RUC guardado del cliente sale listo con «Cambiar»; si no, se escribe y se guarda en su ficha.
+  - **Fecha, la misma regla que en Caja:** venta de hoy, ayer o anteayer → sale con la fecha de la venta (una línea simple). Más antigua → sale con fecha de hoy (único aviso amarillo); si es de otro mes: «Avísale al contador».
+  - **Abono:** la boleta es solo por lo que pagó ese día, y lo dice.
+  - Mientras emite, los botones se bloquean (un doble clic no saca dos). Si otra persona ya la emitió: «Esta nota de venta ya tiene boleta B001-…: la emitió …» con **Ver boleta**. Anulada o sin facturación activa: no aparece el botón.
+  - Al emitir: aviso «Boleta B001-… emitida» y se abre su ticket, con «Fecha de emisión» y **«Cobrado»** (cuándo se pagó). Queda en Actividad (Para revisar → Facturación): «Emitió boleta o factura de una nota de venta», con los dos números y la fecha.
+  - **No se pierde de vista:** buscar «NV-000166» en Notas de venta dice «NV-000166 ya tiene boleta B001-…» con **Ver en Comprobantes SUNAT** y **Ver ticket**; en Comprobantes SUNAT, buscar por el número de la nota encuentra la boleta, que dice «de NV-000166 (cobrada el 05/12)». El A4 de esa nota abre el A4 de la boleta.
+- **Pie de la nota de venta** (ticket y A4): ahora dice solo «No es comprobante de pago.» (más corto; el título ya dice «Nota de venta»).
+- **Totales solo para el administrador:** las tarjetas de Comprobantes SUNAT (boletas, facturas, notas de crédito, ventas netas) y las de Notas de venta ya no se muestran a recepción ni a caja, y el servidor deja de enviárselas. Siguen viendo la lista con cada importe para buscar, emitir y reimprimir.
+
 ### Caja más ágil y factura sin errores de razón social (8 dic)
 - **Factura al instante:** los datos de facturación del cliente se piden una sola vez al abrir el cobro (o al elegir el cliente en Venta de mostrador). Elegir «Factura» ya no bloquea el RUC mientras carga y alternar boleta ↔ factura no repite la consulta (antes, una por cada cambio).
 - **Corregido:** al tocar «Cambiar» y escribir el RUC de otra empresa, quedaba la razón social y la dirección de la empresa anterior (la factura habría salido con el RUC de una y el nombre de otra). Ahora se reemplazan por las del RUC nuevo; lo escrito a mano se respeta.
 - **«Cambiar» sin borrar:** el RUC guardado queda seleccionado y con el cursor, se escribe encima. Debajo, **«Usar el guardado: …»** vuelve a lo de la ficha con un toque.
 - **RUC repetido:** si se escribe un RUC o DNI ya encontrado, no se vuelve a consultar (lo no encontrado sí, por si SUNAT estaba caído).
 - **Caja:** «Por cobrar» se pide al mismo tiempo que la caja abierta (un viaje menos al servidor al entrar).
+- **Laptop:** el panel de cobro ya no se corre a un lado al elegir Factura o abrir la fecha (la barra de desplazamiento tiene su espacio reservado).
 
 ### Caja: cobro de otro día y cuentas atrasadas (8 dic)
 - **Cobro de otro día** (en «Cobrar» y en «Venta de mostrador», el mismo panel): si una venta de ayer o anteayer no se registró, la boleta o factura puede salir con esa fecha.

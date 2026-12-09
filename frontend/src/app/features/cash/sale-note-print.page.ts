@@ -10,6 +10,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { Router } from '@angular/router';
 import { ReceiptTicket } from '../../core/services/cash.models';
 import { CashService } from '../../core/services/cash.service';
 import { FechaPipe } from '../../shared/pipes/fecha.pipe';
@@ -278,7 +279,7 @@ import { whatsappNumber } from '../billing/document-print.page';
               <footer
                 class="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-slate-300 pt-3 text-[10px] text-slate-500 print:border-black"
               >
-                <span>Documento interno de la clínica. No es comprobante de pago.</span>
+                <span>No es comprobante de pago.</span>
                 <span>Emitido con Uywa</span>
               </footer>
             </div>
@@ -293,6 +294,7 @@ import { whatsappNumber } from '../billing/document-print.page';
 export class SaleNotePrintPage {
   private readonly cash = inject(CashService);
   private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly sheet = viewChild<ElementRef<HTMLElement>>('sheet');
 
@@ -330,7 +332,7 @@ export class SaleNotePrintPage {
       next: (t) => {
         // Si el cobro tiene boleta o factura, su A4 es el del comprobante
         if (t.document) {
-          this.loadError.set(`Este cobro tiene ${t.document.code}: su A4 está en Comprobantes.`);
+          void this.router.navigate(['/comprobantes', t.document.id, 'a4'], { replaceUrl: true });
           return;
         }
         this.ticket.set(t);

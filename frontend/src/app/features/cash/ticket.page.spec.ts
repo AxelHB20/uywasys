@@ -15,7 +15,7 @@ const ticket: ReceiptTicket = {
   createdAt: '2026-10-28T17:26:00Z',
   voidedAt: null,
   voidReason: null,
-  legend: 'Documento interno de la clínica. No es comprobante de pago.',
+  legend: 'No es comprobante de pago.',
   document: null,
   clinic: {
     name: 'Veterinaria Demo',
@@ -76,7 +76,7 @@ describe('TicketPage', () => {
 
   beforeAll(stubDialog);
 
-  function render(role: 'ADMIN' | 'CASHIER', data: ReceiptTicket = ticket) {
+  function render(role: 'ADMIN' | 'CASHIER', data: ReceiptTicket = ticket, billing = false) {
     TestBed.configureTestingModule({
       imports: [TicketPage],
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
@@ -92,6 +92,7 @@ describe('TicketPage', () => {
     const fixture = TestBed.createComponent(TicketPage);
     fixture.componentRef.setInput('id', '44');
     fixture.detectChanges();
+    http.expectOne('/api/billing/status').flush({ enabled: billing, simulated: false });
     http.expectOne('/api/cash/receipts/44').flush(data);
     fixture.detectChanges();
     return fixture;
@@ -296,5 +297,45 @@ describe('TicketPage', () => {
       .textContent!.replace(/\s+/g, ' ');
     expect(text).toMatch(/Fecha de emisión\s*27\/10\/2026/);
     expect(text).toMatch(/Registrado\s*28\/10\/2026 · 12:26/);
+  });
+
+  it('nota de venta con facturación activa: botón para emitir boleta o factura (no si está anulada)', () => {
+    const issue = (el: HTMLElement) => el.querySelector('[data-testid="ticket-issue"]');
+    expect(issue(render('CASHIER').nativeElement)).toBeNull();
+    TestBed.resetTestingModule();
+    const el: HTMLElement = render('CASHIER', ticket, true).nativeElement;
+    expect(issue(el)?.textContent).toContain('Emitir boleta o factura');
+    TestBed.resetTestingModule();
+    expect(issue(render('CASHIER', { ...ticket, status: 'VOID' }, true).nativeElement)).toBeNull();
+  });
+
+  it('boleta emitida después desde la nota de venta: fecha de emisión y "Cobrado"', () => {
+    const fixture = render('CASHIER', {
+      ...ticket,
+      document: {
+        id: 9,
+        type: 'BOLETA',
+        code: 'B001-00000159',
+        status: 'PENDING',
+        issueDate: '2026-11-02',
+        legalName: 'Veterinaria Demo S.A.C.',
+        customer: { docType: '1', docNumber: '45678912', name: 'Rosa Quispe', address: null },
+        totals: { taxed: 67.8, exempt: 0, unaffected: 0, igv: 12.2, total: 80 },
+        lines: [{ description: 'Consulta general', quantity: 1, unitPrice: 80, total: 80 }],
+        amountInWords: 'SON: OCHENTA CON 00/100 SOLES',
+        hash: null,
+        qrText: null,
+        pdfUrl: null,
+        simulated: false,
+        fromSaleNote: true,
+        creditNote: null,
+      },
+    });
+    const text = (fixture.nativeElement as HTMLElement)
+      .querySelector('.print-area')!
+      .textContent!.replace(/\s+/g, ' ');
+    expect(text).toMatch(/Fecha de emisión\s*02\/11\/2026/);
+    expect(text).toMatch(/Cobrado\s*28\/10\/2026 · 12:26/);
+    expect(text).not.toContain('Registrado');
   });
 });

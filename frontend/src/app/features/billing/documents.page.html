@@ -93,61 +93,68 @@
     </div>
   }
 
-  <!-- Resumen del periodo -->
-  <ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumen del periodo">
-    @if (summary(); as sm) {
-      <li class="card p-4 sm:p-5">
-        <p
-          class="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase"
-        >
-          <span class="size-2 rounded-full bg-anil-500" aria-hidden="true"></span> Boletas
-        </p>
-        <p class="mt-2 font-display text-xl font-semibold text-slate-900 tabular-nums sm:text-2xl">
-          {{ money(sm.boletas.amount) }}
-        </p>
-        <p class="mt-0.5 text-sm text-slate-600 tabular-nums">{{ sm.boletas.count }} emitidas</p>
-      </li>
-      <li class="card p-4 sm:p-5">
-        <p
-          class="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase"
-        >
-          <span class="size-2 rounded-full bg-violet-500" aria-hidden="true"></span> Facturas
-        </p>
-        <p class="mt-2 font-display text-xl font-semibold text-slate-900 tabular-nums sm:text-2xl">
-          {{ money(sm.facturas.amount) }}
-        </p>
-        <p class="mt-0.5 text-sm text-slate-600 tabular-nums">{{ sm.facturas.count }} emitidas</p>
-      </li>
-      <li class="card p-4 sm:p-5">
-        <p
-          class="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase"
-        >
-          <span class="size-2 rounded-full bg-rose-500" aria-hidden="true"></span> Notas de crédito
-        </p>
-        <p
-          class="mt-2 font-display text-xl font-semibold tabular-nums sm:text-2xl"
-          [class]="sm.creditNotes.amount ? 'text-rose-700' : 'text-slate-900'"
-        >
-          {{ sm.creditNotes.amount ? '−' : '' }}{{ money(sm.creditNotes.amount) }}
-        </p>
-        <p class="mt-0.5 text-sm text-slate-600 tabular-nums">
-          {{ sm.annulled }}
-          {{ sm.annulled === 1 ? 'comprobante anulado' : 'comprobantes anulados' }}
-        </p>
-      </li>
-      <li class="card bg-slate-900 p-4 ring-slate-900 sm:p-5">
-        <p class="text-xs font-semibold tracking-wide text-slate-300 uppercase">Ventas netas</p>
-        <p class="mt-2 font-display text-xl font-semibold text-white tabular-nums sm:text-2xl">
-          {{ money(sm.net) }}
-        </p>
-        <p class="mt-0.5 text-sm text-slate-300">{{ periodLabel() }}</p>
-      </li>
-    } @else {
-      @for (i of [1, 2, 3, 4]; track i) {
-        <li class="card h-[106px] animate-pulse bg-slate-50 sm:h-[118px]"></li>
+  <!-- Resumen del periodo: son las ventas de la clínica, solo para el administrador -->
+  @if (isAdmin()) {
+    <ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumen del periodo">
+      @if (summary(); as sm) {
+        <li class="card p-4 sm:p-5">
+          <p
+            class="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase"
+          >
+            <span class="size-2 rounded-full bg-anil-500" aria-hidden="true"></span> Boletas
+          </p>
+          <p
+            class="mt-2 font-display text-xl font-semibold text-slate-900 tabular-nums sm:text-2xl"
+          >
+            {{ money(sm.boletas.amount) }}
+          </p>
+          <p class="mt-0.5 text-sm text-slate-600 tabular-nums">{{ sm.boletas.count }} emitidas</p>
+        </li>
+        <li class="card p-4 sm:p-5">
+          <p
+            class="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase"
+          >
+            <span class="size-2 rounded-full bg-violet-500" aria-hidden="true"></span> Facturas
+          </p>
+          <p
+            class="mt-2 font-display text-xl font-semibold text-slate-900 tabular-nums sm:text-2xl"
+          >
+            {{ money(sm.facturas.amount) }}
+          </p>
+          <p class="mt-0.5 text-sm text-slate-600 tabular-nums">{{ sm.facturas.count }} emitidas</p>
+        </li>
+        <li class="card p-4 sm:p-5">
+          <p
+            class="flex items-center gap-2 text-xs font-semibold tracking-wide text-slate-500 uppercase"
+          >
+            <span class="size-2 rounded-full bg-rose-500" aria-hidden="true"></span> Notas de
+            crédito
+          </p>
+          <p
+            class="mt-2 font-display text-xl font-semibold tabular-nums sm:text-2xl"
+            [class]="sm.creditNotes.amount ? 'text-rose-700' : 'text-slate-900'"
+          >
+            {{ sm.creditNotes.amount ? '−' : '' }}{{ money(sm.creditNotes.amount) }}
+          </p>
+          <p class="mt-0.5 text-sm text-slate-600 tabular-nums">
+            {{ sm.annulled }}
+            {{ sm.annulled === 1 ? 'comprobante anulado' : 'comprobantes anulados' }}
+          </p>
+        </li>
+        <li class="card bg-slate-900 p-4 ring-slate-900 sm:p-5">
+          <p class="text-xs font-semibold tracking-wide text-slate-300 uppercase">Ventas netas</p>
+          <p class="mt-2 font-display text-xl font-semibold text-white tabular-nums sm:text-2xl">
+            {{ money(sm.net) }}
+          </p>
+          <p class="mt-0.5 text-sm text-slate-300">{{ periodLabel() }}</p>
+        </li>
+      } @else {
+        @for (i of [1, 2, 3, 4]; track i) {
+          <li class="card h-[106px] animate-pulse bg-slate-50 sm:h-[118px]"></li>
+        }
       }
-    }
-  </ul>
+    </ul>
+  }
 
   <!-- Filtros -->
   <form
@@ -324,7 +331,12 @@
                 <p class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
                   <span
                     >{{ d.issueDate | fecha: 'calendar' }}
-                    @if (isBackdated(d.issueDate, d.registeredAt)) {
+                    @if (d.saleNote; as sn) {
+                      ·
+                      <span class="font-medium text-anil-700"
+                        >de {{ sn.code }} (cobrada el {{ dayMonth(sn.collectedAt) }})</span
+                      >
+                    } @else if (isBackdated(d.issueDate, d.registeredAt)) {
                       ·
                       <span class="font-medium text-anil-700"
                         >registrado el {{ dayMonth(d.registeredAt) }}</span

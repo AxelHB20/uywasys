@@ -116,6 +116,8 @@ export interface DocumentSummary {
   cdrUrl: string | null;
   /** Rechazado ya resuelto: se emitió otro comprobante o se anuló el cobro */
   replacedAt: string | null;
+  /** Se emitió después, desde la nota de venta de un cobro anterior */
+  saleNote?: { code: string; collectedAt: string } | null;
 }
 
 export interface DocumentPage {
@@ -125,14 +127,17 @@ export interface DocumentPage {
   pageSize: number;
   /** Con error o rechazados sin corregir, en toda la clínica */
   problems: number;
-  /** Del periodo y la búsqueda (sin filtro de tipo ni estado); los rechazados no cuentan */
+  /**
+   * Del periodo y la búsqueda (sin filtro de tipo ni estado); los rechazados no cuentan.
+   * Solo llega al administrador (son las ventas de la clínica).
+   */
   summary: {
     boletas: { count: number; amount: number };
     facturas: { count: number; amount: number };
     creditNotes: { count: number; amount: number };
     annulled: number;
     net: number;
-  };
+  } | null;
 }
 
 export interface DocumentFilters {
@@ -161,6 +166,8 @@ export interface TicketDocument {
   qrText: string | null;
   pdfUrl: string | null;
   simulated: boolean;
+  /** Se emitió después del cobro, desde su nota de venta */
+  fromSaleNote?: boolean;
   creditNote: { code: string; status: DocumentStatus } | null;
 }
 

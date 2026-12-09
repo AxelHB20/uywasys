@@ -134,6 +134,8 @@ export interface DocumentSummary {
   cdrUrl: string | null;
   /** Rechazado ya resuelto: se emitió otro comprobante o se anuló el cobro */
   replacedAt: Date | null;
+  /** Se emitió después, desde la nota de venta de un cobro anterior */
+  saleNote: { code: string; collectedAt: Date } | null;
 }
 
 /** El comprobante tal como se imprime en el ticket. */
@@ -169,6 +171,8 @@ export interface TicketDocument {
   qrText: string | null;
   pdfUrl: string | null;
   simulated: boolean;
+  /** Se emitió después del cobro, desde su nota de venta */
+  fromSaleNote: boolean;
   creditNote: { code: string; status: ElectronicDocumentStatus } | null;
 }
 
@@ -233,6 +237,34 @@ const PROBLEM_WHERE = {
   OR: [{ status: 'ERROR' }, { status: 'REJECTED', replacedAt: null }],
 } satisfies Prisma.ElectronicDocumentWhereInput;
 
+/** Un comprobante que salió más tarde que el cobro vino de una nota de venta (no del cobro mismo) */
+const LATE_ISSUE_MS = 2 * 60_000;
+/** Lo que una nota de venta permite: hasta anteayer se respeta su fecha (como en la caja) */
+export const MAX_BACKDATE_DAYS = 2;
+
+/** El primer comprobante del cobro salió después de cobrar: era una nota de venta */
+function fromSaleNote(
+  receipt: { createdAt: Date; documents: { createdAt: Date }[] } | null,
+): boolean {
+  const first = receipt?.documents[0];
+  return (
+    !!receipt &&
+    !!first &&
+    first.createdAt.getTime() - receipt.createdAt.getTime() > LATE_ISSUE_MS
+  );
+}
+
+const RECEIPT_ORIGIN_SELECT = {
+  number: true,
+  createdAt: true,
+  documents: {
+    where: { type: { in: ['BOLETA', 'FACTURA'] } },
+    orderBy: { id: 'asc' },
+    take: 1,
+    select: { createdAt: true },
+  },
+} satisfies Prisma.ReceiptSelect;
+
 const SUMMARY_SELECT = {
   id: true,
   type: true,
@@ -255,6 +287,7 @@ const SUMMARY_SELECT = {
   xmlUrl: true,
   cdrUrl: true,
   replacedAt: true,
+  receipt: { select: RECEIPT_ORIGIN_SELECT },
   related: { select: { series: true, number: true } },
   // La nota de crédito que la anula (una rechazada no anula nada)
   creditNotes: {
@@ -297,6 +330,13 @@ const toSummary = (d: SummaryRow): DocumentSummary => ({
   xmlUrl: d.xmlUrl,
   cdrUrl: d.cdrUrl,
   replacedAt: d.replacedAt,
+  saleNote:
+    d.type !== 'CREDIT_NOTE' && d.receipt && fromSaleNote(d.receipt)
+      ? {
+          code: saleNoteCode(d.receipt.number),
+          collectedAt: d.receipt.createdAt,
+        }
+      : null,
 });
 
 /** Busca por número (B001-120, F001-00000045 o solo 120), nombre o documento del cliente */
@@ -307,6 +347,9 @@ function searchWhere(q?: string): Prisma.ElectronicDocumentWhereInput | null {
     { customerName: { contains: text, mode: 'insensitive' } },
     { customerDocNumber: { startsWith: text } },
   ];
+  // NV-000166: el comprobante que se emitió desde esa nota de venta
+  const saleNote = /^nv-?0*(\d{1,8})$/i.exec(text);
+  if (saleNote) return { receipt: { number: Number(saleNote[1]) } };
   const code = /^([A-Za-z][A-Za-z0-9]{3})-?0*(\d{1,8})$/.exec(text);
   if (code) or.push({ series: code[1].toUpperCase(), number: Number(code[2]) });
   else if (/^\d{1,8}$/.test(text)) or.push({ number: Number(text) });
@@ -1145,6 +1188,106 @@ export class BillingService {
   }
 
   /**
+   * Boleta o factura de un cobro que salió como nota de venta (el cliente la pide después).
+   * No toca el dinero, la caja ni el stock: solo emite el comprobante por lo que pagó ese cobro.
+   * Fecha: la del cobro si fue hasta anteayer (como en la caja); si es más antiguo, hoy.
+   */
+  async issueFromSaleNote(
+    actor: AuthUser,
+    receiptId: number,
+    kind: 'BOLETA' | 'FACTURA',
+    buyer?: BuyerDto | null,
+    ip?: string,
+  ): Promise<DocumentSummary> {
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        // Bloquea el cobro: dos personas (o dos clics) no emiten dos boletas
+        const [row] = await tx.$queryRaw<
+          {
+            status: string;
+            number: number;
+            created_at: Date;
+            total: Prisma.Decimal;
+          }[]
+        >`
+          SELECT status::text AS status, number, created_at, total FROM receipts
+          WHERE id = ${receiptId} AND clinic_id = ${actor.clinicId} FOR UPDATE`;
+        if (!row) throw new NotFoundException('La nota de venta no existe');
+        if (row.status !== 'ACTIVE')
+          throw new ConflictException(
+            'Esta nota de venta está anulada: no se le puede emitir comprobante',
+          );
+        const issued = await tx.electronicDocument.findFirst({
+          where: { receiptId, type: { in: ['BOLETA', 'FACTURA'] } },
+          orderBy: { id: 'desc' },
+          select: {
+            type: true,
+            series: true,
+            number: true,
+            createdBy: { select: { fullName: true } },
+          },
+        });
+        if (issued)
+          throw new ConflictException(
+            `Esta nota de venta ya tiene ${issued.type === 'FACTURA' ? 'factura' : 'boleta'} ${documentCode(issued.series, issued.number)}: la emitió ${issued.createdBy.fullName}. No hace falta emitir otra.`,
+          );
+        const client = await tx.receipt.findUniqueOrThrow({
+          where: { id: receiptId },
+          select: {
+            client: { select: { walkIn: true } },
+            clinic: { select: { timezone: true } },
+          },
+        });
+        if (
+          kind === 'BOLETA' &&
+          client.client.walkIn &&
+          row.total.gt(700) &&
+          !buyer
+        )
+          throw new BadRequestException(
+            'Más de S/ 700 la boleta lleva el DNI del comprador: escríbelo',
+          );
+        const tz = client.clinic.timezone;
+        const saleDay = clinicDay(tz, row.created_at);
+        const days = Math.round(
+          (Date.parse(clinicDay(tz)) - Date.parse(saleDay)) / 86_400_000,
+        );
+        const issueDate =
+          days >= 1 && days <= MAX_BACKDATE_DAYS ? saleDay : null;
+        const id = await this.issueInTx(
+          tx,
+          actor,
+          receiptId,
+          kind,
+          buyer,
+          issueDate,
+        );
+        return { id, saleNote: saleNoteCode(row.number) };
+      },
+      { timeout: 20_000 },
+    );
+    const doc = await this.prisma.electronicDocument.findUniqueOrThrow({
+      where: { id: result.id },
+      select: SUMMARY_SELECT,
+    });
+    const summary = toSummary(doc);
+    await this.audit.log({
+      clinicId: actor.clinicId,
+      userId: actor.id,
+      action: 'billing.from_sale_note',
+      entity: 'electronic_document',
+      entityId: result.id,
+      ip,
+      data: {
+        notaDeVenta: result.saleNote,
+        comprobante: summary.code,
+        fechaEmision: summary.issueDate.split('-').reverse().join('/'),
+      },
+    });
+    return summary;
+  }
+
+  /**
    * Corrige un comprobante que SUNAT rechazó (DNI, RUC o nombre mal escritos): emite otro del mismo
    * tipo para el mismo cobro con los datos corregidos. Sin nota de crédito (el rechazado no tiene
    * valor) y sin tocar el pago ni la caja.
@@ -1401,7 +1544,11 @@ export class BillingService {
 
   // ── Consulta ──
 
-  async list(clinicId: number, query: DocumentsQuery) {
+  /**
+   * Lista de comprobantes. Los totales del periodo (ventas de la clínica) solo van al administrador:
+   * recepción y caja ven la lista para buscar y reimprimir, sin el resumen.
+   */
+  async list(clinicId: number, query: DocumentsQuery, withSummary = true) {
     const page = query.page ?? 1;
     const where: Prisma.ElectronicDocumentWhereInput = { clinicId };
     if (query.type) where.type = query.type;
@@ -1425,34 +1572,43 @@ export class BillingService {
       ...(where.issueDate ? { issueDate: where.issueDate } : {}),
       ...(search ? { AND: [search] } : {}),
     };
-    const [rows, total, problems, byType, annulled] =
-      await this.prisma.$transaction([
-        this.prisma.electronicDocument.findMany({
-          where,
-          orderBy: { id: 'desc' },
-          skip: (page - 1) * PAGE_SIZE,
-          take: PAGE_SIZE,
-          select: SUMMARY_SELECT,
-        }),
-        this.prisma.electronicDocument.count({ where }),
-        this.prisma.electronicDocument.count({
-          where: { clinicId, ...PROBLEM_WHERE },
-        }),
-        this.prisma.electronicDocument.groupBy({
-          by: ['type'],
-          where: { ...scope, status: { not: 'REJECTED' } },
-          _count: { _all: true },
-          _sum: { total: true },
-          orderBy: { type: 'asc' },
-        }),
-        this.prisma.electronicDocument.count({
-          where: {
-            ...scope,
-            type: { in: ['BOLETA', 'FACTURA'] },
-            creditNotes: { some: { status: { not: 'REJECTED' } } },
-          },
-        }),
-      ]);
+    const [rows, total, problems] = await this.prisma.$transaction([
+      this.prisma.electronicDocument.findMany({
+        where,
+        orderBy: { id: 'desc' },
+        skip: (page - 1) * PAGE_SIZE,
+        take: PAGE_SIZE,
+        select: SUMMARY_SELECT,
+      }),
+      this.prisma.electronicDocument.count({ where }),
+      this.prisma.electronicDocument.count({
+        where: { clinicId, ...PROBLEM_WHERE },
+      }),
+    ]);
+    const base = {
+      items: rows.map(toSummary),
+      total,
+      page,
+      pageSize: PAGE_SIZE,
+      problems,
+    };
+    if (!withSummary) return { ...base, summary: null };
+    const [byType, annulled] = await this.prisma.$transaction([
+      this.prisma.electronicDocument.groupBy({
+        by: ['type'],
+        where: { ...scope, status: { not: 'REJECTED' } },
+        _count: { _all: true },
+        _sum: { total: true },
+        orderBy: { type: 'asc' },
+      }),
+      this.prisma.electronicDocument.count({
+        where: {
+          ...scope,
+          type: { in: ['BOLETA', 'FACTURA'] },
+          creditNotes: { some: { status: { not: 'REJECTED' } } },
+        },
+      }),
+    ]);
     const of = (type: DocumentSummary['type']) => {
       const row = byType.find((r) => r.type === type);
       return {
@@ -1464,11 +1620,7 @@ export class BillingService {
     const facturas = of('FACTURA');
     const credits = of('CREDIT_NOTE');
     return {
-      items: rows.map(toSummary),
-      total,
-      page,
-      pageSize: PAGE_SIZE,
-      problems,
+      ...base,
       summary: {
         boletas,
         facturas,
@@ -1530,6 +1682,7 @@ export class BillingService {
         clinic: {
           select: { billingSettings: { select: { legalName: true } } },
         },
+        receipt: { select: RECEIPT_ORIGIN_SELECT },
       },
     });
     if (!d || d.type === 'CREDIT_NOTE') return null;
@@ -1565,6 +1718,7 @@ export class BillingService {
       qrText: d.qrText,
       pdfUrl: d.pdfUrl,
       simulated: d.provider === 'SIMULATED',
+      fromSaleNote: fromSaleNote(d.receipt),
       creditNote: note
         ? { code: documentCode(note.series, note.number), status: note.status }
         : null,

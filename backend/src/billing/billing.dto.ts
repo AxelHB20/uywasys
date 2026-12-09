@@ -70,6 +70,18 @@ export class ToFacturaDto {
   buyer: BuyerDto;
 }
 
+/** Boleta o factura de una nota de venta (el cliente la pide después del cobro) */
+export class IssueSaleNoteDto {
+  @IsIn(['BOLETA', 'FACTURA'], { message: 'Elige boleta o factura' })
+  document: 'BOLETA' | 'FACTURA';
+
+  /** RUC de la factura o DNI de la boleta; sin él se usan los datos guardados del cliente */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BuyerDto)
+  buyer?: BuyerDto;
+}
+
 export class LookupQuery {
   @IsIn(['RUC', 'DNI'])
   type: 'RUC' | 'DNI';

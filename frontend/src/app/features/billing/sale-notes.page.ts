@@ -9,7 +9,7 @@ import {
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { debounceTime, distinctUntilChanged, map, merge } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, merge, of } from 'rxjs';
 import { METHOD_LABELS, SaleNote } from '../../core/services/cash.models';
 import { CashService } from '../../core/services/cash.service';
 import { reportRange } from '../../core/services/reports.models';
@@ -19,6 +19,9 @@ import { limaDate } from '../../shared/utils/records';
 import { loaded } from '../../shared/utils/resource';
 import { money } from '../../shared/utils/stock';
 import { BillingTabsComponent } from './billing-tabs.component';
+import { SaleNoteIssueComponent } from './sale-note-issue.component';
+import { BillingService } from '../../core/services/billing.service';
+import { DocumentSummary } from '../../core/services/billing.models';
 import { PERIODS, Period } from './documents.page';
 
 const PERIOD_PHRASE: Record<Period, string> = {
@@ -32,20 +35,32 @@ const PERIOD_PHRASE: Record<Period, string> = {
 const isDay = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null);
 
 /**
- * Notas de venta: cobros sin boleta ni factura. Solo para buscarlas y reimprimirlas: no se
- * envían a SUNAT ni se cambian aquí (anular sigue siendo desde Caja).
+ * Notas de venta: cobros sin boleta ni factura (no se envían a SUNAT). Se buscan, se reimprimen y,
+ * si el cliente pide comprobante después, se emite su boleta o factura (anular sigue en Caja).
  */
 @Component({
   selector: 'app-sale-notes-page',
-  imports: [ReactiveFormsModule, RouterLink, IconComponent, FechaPipe, BillingTabsComponent],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    IconComponent,
+    FechaPipe,
+    BillingTabsComponent,
+    SaleNoteIssueComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="space-y-6">
       <div>
         <h1 class="font-display text-2xl font-semibold text-slate-900">Comprobantes</h1>
         <p class="mt-1 max-w-2xl text-sm text-slate-600">
-          Recibos internos de la clínica: no se envían a SUNAT. Si el cliente pide comprobante,
-          elige Boleta o Factura al cobrar.
+          Recibos internos de la clínica: no se envían a SUNAT.
+          @if (billingOn()) {
+            Si el cliente pide comprobante después, usa
+            <span class="font-medium text-slate-800">Emitir boleta</span> en su fila.
+          } @else {
+            Si el cliente pide comprobante, elige Boleta o Factura al cobrar.
+          }
         </p>
       </div>
 
@@ -53,7 +68,8 @@ const isDay = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(val
 
       <!-- Resumen del periodo (como en Comprobantes SUNAT, sin la tarjeta de "Ventas netas":
            eso es solo lo declarado) -->
-      @if (data(); as d) {
+      <!-- Totales del periodo: solo los recibe el administrador -->
+      @if (data()?.totals; as d) {
         <ul
           class="grid grid-cols-2 gap-3 lg:max-w-xl"
           aria-label="Resumen del periodo"
@@ -186,6 +202,41 @@ const isDay = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(val
             Reintentar
           </button>
         </div>
+      } @else if (issuedHint(); as iss) {
+        <!-- Buscaron una nota que ya pasó a boleta o factura: no se perdió -->
+        <div
+          class="card flex flex-col items-center px-6 py-12 text-center"
+          role="status"
+          data-testid="sale-note-issued"
+        >
+          <span class="grid size-14 place-items-center rounded-2xl bg-anil-50 text-anil-700"
+            ><app-icon name="file-text" class="size-7"
+          /></span>
+          <p class="mt-4 font-medium text-slate-900">
+            {{ iss.code }} ya tiene {{ iss.document.type === 'FACTURA' ? 'factura' : 'boleta' }}
+          </p>
+          <p class="mt-1 max-w-md text-sm text-slate-600">
+            Se emitió como
+            <span class="font-semibold text-slate-900"
+              >{{ iss.document.type === 'FACTURA' ? 'factura' : 'boleta' }}
+              {{ iss.document.code }}</span
+            >
+            el {{ iss.document.issueDate | fecha: 'calendar' }}, por eso ya no está en esta lista.
+            El cobro fue el {{ iss.collectedAt | fecha: 'date' }}.
+          </p>
+          <div class="mt-5 flex flex-wrap justify-center gap-2">
+            <a
+              [routerLink]="['/comprobantes']"
+              [queryParams]="{ q: iss.document.code, periodo: 'all' }"
+              class="btn btn-secondary"
+            >
+              Ver en Comprobantes SUNAT <app-icon name="chevron-right" class="size-4" />
+            </a>
+            <a [routerLink]="['/caja/tickets', iss.receiptId]" class="btn btn-ghost">
+              <app-icon name="receipt" class="size-4" /> Ver ticket
+            </a>
+          </div>
+        </div>
       } @else if (!items().length) {
         <div class="card flex flex-col items-center px-6 py-14 text-center">
           <span class="grid size-14 place-items-center rounded-2xl bg-anil-50 text-anil-700"
@@ -262,7 +313,20 @@ const isDay = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(val
                   >
                     {{ money(n.total) }}
                   </td>
-                  <td class="col-span-2 whitespace-nowrap md:px-5 md:py-4 md:text-right">
+                  <td
+                    class="col-span-2 flex flex-wrap items-center gap-1 md:table-cell md:px-5 md:py-4 md:text-right md:whitespace-nowrap"
+                  >
+                    @if (billingOn() && !n.voided) {
+                      <button
+                        type="button"
+                        class="btn btn-secondary h-11 w-full px-3 text-sm md:mr-1 md:h-10 md:w-auto md:text-xs"
+                        [attr.aria-label]="'Emitir boleta o factura de ' + n.code"
+                        data-testid="issue-sale-note"
+                        (click)="issuing.set(n.id)"
+                      >
+                        <app-icon name="file-text" class="size-4" /> Emitir boleta
+                      </button>
+                    }
                     <a
                       [routerLink]="['/caja/tickets', n.id, 'a4']"
                       class="btn btn-ghost h-10 px-2.5 text-xs"
@@ -315,10 +379,28 @@ const isDay = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(val
         </div>
       }
     </section>
+
+    <app-sale-note-issue
+      [receiptId]="issuing()"
+      (closed)="issuing.set(null)"
+      (issued)="onIssued($event)"
+    />
   `,
 })
 export class SaleNotesPage {
   private readonly cash = inject(CashService);
+  /** Con facturación activa, cada nota de venta puede pasar a boleta o factura */
+  protected readonly billingOn = toSignal(
+    inject(BillingService)
+      .status()
+      .pipe(
+        map((s) => s.enabled),
+        catchError(() => of(false)),
+      ),
+    { initialValue: false },
+  );
+  /** Nota de venta abierta en "Boleta o factura de NV-…" */
+  protected readonly issuing = signal<number | null>(null);
   private readonly router = inject(Router);
   private readonly today = limaDate(new Date());
   /** Los filtros viven en la dirección: al volver del ticket, la lista sigue igual */
@@ -364,6 +446,10 @@ export class SaleNotesPage {
   });
   protected readonly data = loaded(this.list);
   protected readonly items = computed(() => this.data()?.items ?? []);
+  /** La búsqueda fue una nota que ya tiene boleta o factura (y no hay otras) */
+  protected readonly issuedHint = computed(() =>
+    this.items().length ? null : (this.data()?.issued ?? null),
+  );
   protected readonly pages = computed(() => {
     const d = this.data();
     return d ? Math.max(1, Math.ceil(d.total / d.pageSize)) : 1;
@@ -386,6 +472,12 @@ export class SaleNotesPage {
         replaceUrl: true,
       });
     });
+  }
+
+  /** Emitida: se abre el ticket del cobro, que ahora es la boleta o factura */
+  protected onIssued(doc: DocumentSummary): void {
+    this.issuing.set(null);
+    if (doc.receiptId) void this.router.navigate(['/caja/tickets', doc.receiptId]);
   }
 
   protected methodsText(n: SaleNote): string {

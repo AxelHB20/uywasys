@@ -8,12 +8,20 @@ import {
 } from '@nestjs/common';
 import { clinicLogoUrl } from '../auth/session-user.js';
 import { BillingSender } from '../billing/billing.sender.js';
-import { BillingService, TicketDocument } from '../billing/billing.service.js';
+import {
+  BillingService,
+  MAX_BACKDATE_DAYS,
+  TicketDocument,
+} from '../billing/billing.service.js';
 import { OpeningHours, readOpeningHours } from '../clinic/opening-hours.js';
 import { AuditService } from '../common/audit/audit.service.js';
 import type { AuthUser } from '../common/auth/auth-user.js';
 import { reserveNumbers } from '../common/sequence/clinic-sequence.js';
-import { clinicDay, startOfDayIn } from '../common/time/clinic-day.js';
+import {
+  clinicDay,
+  fromDbDate,
+  startOfDayIn,
+} from '../common/time/clinic-day.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type {
   CareServiceCategory,
@@ -76,11 +84,11 @@ type DiscountChange = {
   was: number;
   reason: string | null;
 };
-const LEGEND = 'Documento interno de la clínica. No es comprobante de pago.';
+const LEGEND = 'No es comprobante de pago.';
 const SESSIONS_PAGE = 20;
 
 /** Hasta cuántos días atrás puede salir la fecha de emisión (SUNAT: 3; 2 deja margen) */
-export const MAX_BACKDATE_DAYS = 2;
+export { MAX_BACKDATE_DAYS };
 
 interface Backdated {
   issueDate: string;
@@ -1184,7 +1192,8 @@ export class CashService {
    * Notas de venta: cobros que no tienen boleta ni factura (no van a SUNAT). Solo lectura, para
    * buscarlas y reimprimirlas después de cerrar la caja. Las anuladas salen marcadas y no suman.
    */
-  async saleNotes(clinicId: number, query: SaleNotesQuery) {
+  /** Los totales del periodo (activas y anuladas) solo van al administrador */
+  async saleNotes(clinicId: number, query: SaleNotesQuery, withTotals = true) {
     const page = query.page ?? 1;
     const where: Prisma.ReceiptWhereInput = {
       clinicId,
@@ -1215,7 +1224,7 @@ export class CashService {
         ...(code ? [{ number: Number(code[1]) }] : []),
       ];
     }
-    const [rows, total, active, voided] = await this.prisma.$transaction([
+    const [rows, total] = await this.prisma.$transaction([
       this.prisma.receipt.findMany({
         where,
         orderBy: { id: 'desc' },
@@ -1241,17 +1250,49 @@ export class CashService {
         },
       }),
       this.prisma.receipt.count({ where }),
-      this.prisma.receipt.aggregate({
-        where: { ...where, status: 'ACTIVE' },
-        _count: { _all: true },
-        _sum: { total: true },
-      }),
-      this.prisma.receipt.aggregate({
-        where: { ...where, status: 'VOID' },
-        _count: { _all: true },
-        _sum: { total: true },
-      }),
     ]);
+    // Buscan una nota de venta que ya pasó a boleta o factura: se dice cuál, para que no parezca perdida
+    const code = text ? /^(?:nv-?)?0*(\d{1,8})$/i.exec(text) : null;
+    const issued = code
+      ? await this.prisma.receipt.findFirst({
+          where: {
+            clinicId,
+            number: Number(code[1]),
+            documents: { some: { type: { in: ['BOLETA', 'FACTURA'] } } },
+          },
+          select: {
+            id: true,
+            number: true,
+            createdAt: true,
+            documents: {
+              where: { type: { in: ['BOLETA', 'FACTURA'] } },
+              orderBy: { id: 'desc' },
+              take: 1,
+              select: {
+                id: true,
+                type: true,
+                series: true,
+                number: true,
+                issueDate: true,
+              },
+            },
+          },
+        })
+      : null;
+    const totals = withTotals
+      ? await this.prisma.$transaction([
+          this.prisma.receipt.aggregate({
+            where: { ...where, status: 'ACTIVE' },
+            _count: { _all: true },
+            _sum: { total: true },
+          }),
+          this.prisma.receipt.aggregate({
+            where: { ...where, status: 'VOID' },
+            _count: { _all: true },
+            _sum: { total: true },
+          }),
+        ])
+      : null;
     return {
       items: rows.map((r) => ({
         id: r.id,
@@ -1266,10 +1307,26 @@ export class CashService {
       total,
       page,
       pageSize: SALE_NOTES_PAGE,
-      activeCount: active._count._all,
-      activeTotal: Number(active._sum.total ?? 0),
-      voidedCount: voided._count._all,
-      voidedTotal: Number(voided._sum.total ?? 0),
+      issued: issued && {
+        code: saleNoteCode(issued.number),
+        receiptId: issued.id,
+        collectedAt: issued.createdAt,
+        document: {
+          id: issued.documents[0].id,
+          type: issued.documents[0].type,
+          code: documentCode(
+            issued.documents[0].series,
+            issued.documents[0].number,
+          ),
+          issueDate: fromDbDate(issued.documents[0].issueDate) ?? '',
+        },
+      },
+      totals: totals && {
+        activeCount: totals[0]._count._all,
+        activeTotal: Number(totals[0]._sum.total ?? 0),
+        voidedCount: totals[1]._count._all,
+        voidedTotal: Number(totals[1]._sum.total ?? 0),
+      },
     };
   }
 

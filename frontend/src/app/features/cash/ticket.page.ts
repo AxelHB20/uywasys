@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { catchError, map, of } from 'rxjs';
 import { SessionService } from '../../core/auth/session.service';
 import {
   CUSTOMER_DOC_LABELS,
@@ -31,6 +33,8 @@ import { scheduleSummary } from '../../shared/utils/opening-hours';
 import { apiErrorMessage } from '../../shared/utils/validators';
 import { FechaPipe } from '../../shared/pipes/fecha.pipe';
 import { isBackdated } from '../../shared/utils/dates';
+import { SaleNoteIssueComponent } from '../billing/sale-note-issue.component';
+import { BillingService } from '../../core/services/billing.service';
 import { BackLinkComponent } from '../../shared/ui/back-link/back-link.component';
 
 /** Margen de la ticketera alrededor del ticket */
@@ -47,6 +51,7 @@ const PAPER_MARGIN_MM = 3;
     IconComponent,
     ModalComponent,
     BadgeComponent,
+    SaleNoteIssueComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ticket.page.html',
@@ -57,6 +62,17 @@ export class TicketPage {
   private readonly document = inject(DOCUMENT);
   protected readonly isAdmin = inject(SessionService).isAdmin;
   protected readonly isBackdated = isBackdated;
+  /** Con facturación activa, la nota de venta puede pasar a boleta o factura */
+  protected readonly billingOn = toSignal(
+    inject(BillingService)
+      .status()
+      .pipe(
+        map((st) => st.enabled),
+        catchError(() => of(false)),
+      ),
+    { initialValue: false },
+  );
+  protected readonly issuing = signal<number | null>(null);
 
   /** :id de la ruta */
   readonly id = input.required<string>();
@@ -105,6 +121,12 @@ export class TicketPage {
         .then((url) => this.qr.set(url))
         .catch(() => this.qr.set(null));
     });
+  }
+
+  /** Emitida: el mismo ticket pasa a ser la boleta o factura */
+  protected onIssued(): void {
+    this.issuing.set(null);
+    this.load(Number(this.id()));
   }
 
   protected load(id: number): void {

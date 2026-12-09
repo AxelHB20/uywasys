@@ -42,11 +42,20 @@ export interface SaleNotesPage {
   total: number;
   page: number;
   pageSize: number;
-  /** Las vigentes del filtro (sin anuladas) */
-  activeCount: number;
-  activeTotal: number;
-  voidedCount: number;
-  voidedTotal: number;
+  /** Buscaron el número exacto de una nota que ya pasó a boleta o factura */
+  issued?: {
+    code: string;
+    receiptId: number;
+    collectedAt: string;
+    document: { id: number; type: 'BOLETA' | 'FACTURA'; code: string; issueDate: string };
+  } | null;
+  /** Totales del filtro (vigentes y anuladas). Solo llegan al administrador. */
+  totals: {
+    activeCount: number;
+    activeTotal: number;
+    voidedCount: number;
+    voidedTotal: number;
+  } | null;
 }
 
 export interface SaleNoteFilters {

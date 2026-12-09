@@ -262,7 +262,7 @@ describe('Caja: sesiones, cobros, mostrador, egresos y arqueo (e2e)', () => {
     ids.receipt = res.body.id;
     expect(res.body).toMatchObject({
       code: 'NV-000001',
-      legend: 'Documento interno de la clínica. No es comprobante de pago.',
+      legend: 'No es comprobante de pago.',
       register: 'Caja principal',
       client: { name: 'Rosa Quispe', walkIn: false },
       totals: { paid: 80, change: 50, balance: 75 },
@@ -543,13 +543,24 @@ describe('Caja: sesiones, cobros, mostrador, egresos y arqueo (e2e)', () => {
       voided: true,
       code: expect.stringMatching(/^NV-\d{6}$/),
     });
-    const active = res.body.items.filter((r: { voided: boolean }) => !r.voided);
-    expect(res.body.activeCount).toBe(active.length);
-    expect(res.body.activeTotal).toBe(
-      active.reduce((sum: number, r: { total: number }) => sum + r.total, 0),
+    // Los totales del periodo son solo del administrador
+    expect(res.body.totals).toBeNull();
+    const asAdmin = await http()
+      .get('/api/cash/receipts')
+      .set('Cookie', cookies.admin)
+      .expect(200);
+    const active = asAdmin.body.items.filter(
+      (r: { voided: boolean }) => !r.voided,
     );
-    expect(res.body.voidedCount).toBe(res.body.items.length - active.length);
-    expect(res.body.voidedTotal).toBe(voided.total);
+    expect(asAdmin.body.totals).toEqual({
+      activeCount: active.length,
+      activeTotal: active.reduce(
+        (sum: number, r: { total: number }) => sum + r.total,
+        0,
+      ),
+      voidedCount: asAdmin.body.items.length - active.length,
+      voidedTotal: voided.total,
+    });
     const byCode = await http()
       .get(`/api/cash/receipts?q=${encodeURIComponent(voided.code)}`)
       .set('Cookie', cookies.cashier)

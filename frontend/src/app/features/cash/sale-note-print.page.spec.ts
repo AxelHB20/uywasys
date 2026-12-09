@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ReceiptTicket } from '../../core/services/cash.models';
 import { SaleNotePrintPage } from './sale-note-print.page';
 
@@ -13,7 +13,7 @@ const base: ReceiptTicket = {
   createdAt: '2026-10-28T17:26:00Z',
   voidedAt: null,
   voidReason: null,
-  legend: 'Documento interno de la clínica. No es comprobante de pago.',
+  legend: 'No es comprobante de pago.',
   document: null,
   clinic: {
     name: 'Veterinaria Demo',
@@ -128,12 +128,14 @@ describe('SaleNotePrintPage', () => {
     expect(el.querySelector<HTMLInputElement>('#wa-phone')!.value).toBe('');
   });
 
-  it('si el cobro tiene boleta, manda a su A4 de Comprobantes', () => {
+  it('si el cobro ya tiene boleta (p. ej. se emitió desde la nota de venta), abre el A4 de la boleta', () => {
+    const navigate = vi.spyOn(Router.prototype, 'navigate').mockResolvedValue(true);
     const el = render({
       ...base,
-      document: { code: 'B001-00000006' } as ReceiptTicket['document'],
+      document: { id: 9, code: 'B001-00000006' } as ReceiptTicket['document'],
     });
-    expect(el.textContent).toContain('B001-00000006');
+    expect(navigate).toHaveBeenCalledWith(['/comprobantes', 9, 'a4'], { replaceUrl: true });
     expect(el.querySelector('article')).toBeNull();
+    navigate.mockRestore();
   });
 });

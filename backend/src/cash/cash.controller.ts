@@ -107,7 +107,7 @@ export class CashController {
   /** Notas de venta (sin boleta ni factura) para buscar y reimprimir */
   @Get('receipts')
   saleNotes(@CurrentUser() user: AuthUser, @Query() query: SaleNotesQuery) {
-    return this.cash.saleNotes(user.clinicId, query);
+    return this.cash.saleNotes(user.clinicId, query, user.role === 'ADMIN');
   }
 
   @Get('receipts/:id')
