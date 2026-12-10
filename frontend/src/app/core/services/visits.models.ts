@@ -105,6 +105,12 @@ export interface VisitDetail extends Omit<VisitSummary, 'pet' | 'client'>, SoapF
   temperatureC: number | null;
   /** En consulta: el Plan (P). En grooming: notas del servicio */
   notes: string | null;
+  /** Próxima cita que recomienda el veterinario (AAAA-MM-DD); no reserva nada */
+  nextVisitOn?: string | null;
+  /** La cita que recepción reservó desde esa recomendación, si sigue vigente */
+  nextAppointment?: { id: number; startsAt: string; status: string } | null;
+  /** Teléfono de la clínica y días sin atención (1 = lunes … 7 = domingo) */
+  clinic?: { phone: string | null; closedDays: number[] };
   cancelReason: string | null;
   closedBy: { id: number; fullName: string } | null;
   pet: VisitSummary['pet'] & {

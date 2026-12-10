@@ -54,6 +54,8 @@ export interface PrescriptionPrint extends PrescriptionSummary {
     docType: string | null;
     docNumber: string | null;
   };
+  /** Próxima cita que recomendó el veterinario en esa atención (AAAA-MM-DD) */
+  nextVisitOn: string | null;
 }
 
 const PRESCRIBER_ROLES = ['ADMIN', 'VET'];
@@ -243,10 +245,11 @@ export class PrescriptionsService {
             docNumber: true,
           },
         },
+        visit: { select: { nextVisitOn: true } },
       },
     });
     if (!row) throw new NotFoundException('La receta no existe');
-    const { clinic, pet, client, ...summary } = row;
+    const { clinic, pet, client, visit, ...summary } = row;
     return {
       ...toPrescriptionSummary(summary),
       clinic: {
@@ -261,6 +264,7 @@ export class PrescriptionsService {
         weightKg: pet.weightKg === null ? null : Number(pet.weightKg),
       },
       client,
+      nextVisitOn: fromDbDate(visit.nextVisitOn),
     };
   }
 

@@ -45,6 +45,10 @@ export function apiErrorMessage(
     } | null) ?? null;
   if (body?.status === 0)
     return 'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.';
+  // El servidor se está reiniciando (p. ej. al publicar una versión): no es un error del sistema
+  // (sin mensaje propio del sistema: la respuesta la dio el servidor web mientras la API arrancaba)
+  if ([502, 503, 504].includes(body?.status ?? 0) && !body?.error?.message)
+    return 'El sistema se está actualizando. Espera unos segundos e inténtalo de nuevo.';
   // Error inesperado del servidor: el código permite encontrarlo en los registros
   if ((body?.status ?? 0) >= 500) {
     const reference = body?.error?.reference;

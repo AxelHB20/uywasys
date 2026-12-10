@@ -219,6 +219,7 @@ describe('Atenciones, cargos y cuenta del cliente (e2e)', () => {
       await prisma.stockShortage.deleteMany({ where });
       await prisma.charge.deleteMany({ where });
       await prisma.visitAddendum.deleteMany({ where });
+      await prisma.appointment.deleteMany({ where });
       await prisma.visit.deleteMany({ where });
       await prisma.queueEntry.deleteMany({ where });
       await prisma.careServiceSupply.deleteMany({
@@ -548,6 +549,99 @@ describe('Atenciones, cargos y cuenta del cliente (e2e)', () => {
       .expect(409);
   });
 
+  it('próxima cita recomendada: la pone el veterinario, sale en la atención y recepción la agenda', async () => {
+    const day = (n: number) => addDays(today, n);
+    const patch = (cookie: string, nextVisitOn: string | null) =>
+      http()
+        .patch(`/api/visits/${ids.visit}`)
+        .set('Cookie', cookie)
+        .send({ nextVisitOn });
+    // Recepción no la cambia (es una indicación médica)
+    const denied = await patch(cookies.reception, day(7)).expect(403);
+    expect(denied.body.message).toContain('lo demás lo escribe el veterinario');
+    // Hoy, una fecha pasada o a más de un año no se guardan
+    expect((await patch(cookies.vet, today).expect(400)).body.message).toBe(
+      'Esa fecha ya pasó: elige una desde mañana',
+    );
+    await patch(cookies.vet, day(-3)).expect(400);
+    expect((await patch(cookies.vet, day(366)).expect(400)).body.message).toBe(
+      'Elige una fecha dentro del próximo año',
+    );
+    await patch(cookies.vet, '2026-02-30').expect(400);
+    expect(
+      (
+        await prisma.visit.findUniqueOrThrow({
+          where: { id: ids.visit },
+          select: { nextVisitOn: true },
+        })
+      ).nextVisitOn,
+    ).toBeNull();
+
+    const saved = await patch(cookies.vet, day(7)).expect(200);
+    expect(saved.body).toMatchObject({
+      nextVisitOn: day(7),
+      nextAppointment: null,
+      clinic: { closedDays: expect.any(Array) },
+    });
+    // Queda en la bitácora (una vez: guardar lo mismo otra vez no repite el registro)
+    await patch(cookies.vet, day(7)).expect(200);
+    const logs = await prisma.auditLog.findMany({
+      where: { action: 'visit.next_visit', entityId: String(ids.visit) },
+    });
+    expect(logs).toHaveLength(1);
+    expect(logs[0].data).toEqual({ proximaCita: { antes: null, ahora: day(7) } });
+
+    // Recepción la agenda desde la atención: queda unida y la atención la ve reservada
+    await http()
+      .post('/api/appointments')
+      .set('Cookie', cookies.reception)
+      .send({
+        petId: ids.pet,
+        startsAt: `${day(7)}T15:30:00.000Z`,
+        durationMin: 30,
+        fromVisitId: 999999,
+      })
+      .expect(400);
+    const appt = await http()
+      .post('/api/appointments')
+      .set('Cookie', cookies.reception)
+      .send({
+        petId: ids.pet,
+        startsAt: `${day(7)}T15:30:00.000Z`,
+        durationMin: 30,
+        reason: 'Control',
+        fromVisitId: ids.visit,
+      })
+      .expect(201);
+    const reserved = await http()
+      .get(`/api/visits/${ids.visit}`)
+      .set('Cookie', cookies.reception)
+      .expect(200);
+    expect(reserved.body.nextAppointment).toMatchObject({
+      id: appt.body.id,
+      status: 'SCHEDULED',
+    });
+    // Si la cancelan, vuelve a "sin reservar"
+    await http()
+      .post(`/api/appointments/${appt.body.id}/cancel`)
+      .set('Cookie', cookies.reception)
+      .send({ reason: 'El dueño no puede ese día' })
+      .expect(201);
+    const cancelled = await http()
+      .get(`/api/visits/${ids.visit}`)
+      .set('Cookie', cookies.reception)
+      .expect(200);
+    expect(cancelled.body).toMatchObject({
+      nextVisitOn: day(7),
+      nextAppointment: null,
+    });
+
+    // Quitarla
+    const cleared = await patch(cookies.vet, null).expect(200);
+    expect(cleared.body.nextVisitOn).toBeNull();
+    await patch(cookies.vet, day(7)).expect(200);
+  });
+
   it('el peso actualiza la ficha; cerrada, la atención solo admite adendas', async () => {
     // Consulta: recepción registra motivo y triaje; lo clínico y el cierre son del veterinario
     await http()
@@ -597,6 +691,12 @@ describe('Atenciones, cargos y cuenta del cliente (e2e)', () => {
       .patch(`/api/visits/${ids.visit}`)
       .set('Cookie', cookies.vet)
       .send({ notes: 'Cambio' })
+      .expect(409);
+    // Cerrada, la próxima cita también queda fija
+    await http()
+      .patch(`/api/visits/${ids.visit}`)
+      .set('Cookie', cookies.vet)
+      .send({ nextVisitOn: null })
       .expect(409);
     await charge(cookies.vet, {
       visitId: ids.visit,

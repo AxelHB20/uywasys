@@ -219,6 +219,8 @@ export interface PrescriptionPrint extends PrescriptionSummary {
     docType: string | null;
     docNumber: string | null;
   };
+  /** Próxima cita que recomendó el veterinario en esa atención (AAAA-MM-DD) */
+  nextVisitOn?: string | null;
 }
 
 export interface PrescriptionItemInput {

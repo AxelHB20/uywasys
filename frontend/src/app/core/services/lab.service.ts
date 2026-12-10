@@ -63,8 +63,13 @@ export class LabService {
     return this.http.post<LabOrder>(`/api/lab-orders/${id}/cancel`, { reason });
   }
 
-  /** El archivo del resultado (adjunto de la historia) */
+  /** Un archivo del resultado (adjunto de la historia) */
   fileUrl(attachmentId: number): string {
     return `/api/attachments/${attachmentId}/file`;
+  }
+
+  /** Miniatura de una foto del resultado (liviana, para la lista) */
+  thumbUrl(attachmentId: number): string {
+    return `/api/attachments/${attachmentId}/thumb`;
   }
 }

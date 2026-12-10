@@ -20,19 +20,29 @@ export const authGuard: CanActivateFn = async (_route, state) => {
 };
 
 /** Restringe una pantalla a ciertos roles. Si no corresponde, vuelve al dashboard. */
-export function roleGuard(...roles: Role[]): CanActivateFn {
-  return () => {
+/** Guard con la lista de roles a la vista: la precarga la usa para no bajar pantallas ajenas */
+export type RoleGuard = CanActivateFn & { readonly roles: readonly Role[] };
+
+export function roleGuard(...roles: Role[]): RoleGuard {
+  const guard: CanActivateFn = () => {
     const session = inject(SessionService);
     const role = session.role();
     return role && roles.includes(role) ? true : inject(Router).createUrlTree(['/dashboard']);
   };
+  return Object.assign(guard, { roles });
 }
 
+/** Pantallas solo de la cuenta de soporte (marca para la precarga) */
+export const SUPPORT_ONLY = Symbol('support-only');
+
 /** Solo la cuenta de soporte técnico (configuración de facturación, token del PSE). */
-export const supportGuard: CanActivateFn = () => {
-  const session = inject(SessionService);
-  return session.isSupport() ? true : inject(Router).createUrlTree(['/dashboard']);
-};
+export const supportGuard: CanActivateFn & { [SUPPORT_ONLY]?: true } = Object.assign(
+  () => {
+    const session = inject(SessionService);
+    return session.isSupport() ? true : inject(Router).createUrlTree(['/dashboard']);
+  },
+  { [SUPPORT_ONLY]: true as const },
+);
 
 /** Si ya hay sesión, el login redirige directo al dashboard. */
 export const guestGuard: CanActivateFn = async () => {

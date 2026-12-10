@@ -56,23 +56,37 @@
           >
         </p>
       </div>
-      <div class="flex shrink-0 flex-wrap gap-2 lg:justify-end">
-        <button type="button" class="btn btn-ghost" (click)="print()">
+      <!-- Celular: primero la decisión, luego WhatsApp, al final Imprimir y PDF -->
+      <div
+        class="grid shrink-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end"
+        data-estimate-actions
+      >
+        <button type="button" class="btn btn-ghost order-3 sm:order-none" (click)="print()">
           <app-icon name="printer" class="size-4" /> Imprimir
         </button>
-        <button type="button" class="btn btn-ghost" [disabled]="downloading()" (click)="download()">
+        <button
+          type="button"
+          class="btn btn-ghost order-3 sm:order-none"
+          [disabled]="downloading()"
+          (click)="download()"
+        >
           <app-icon name="download" class="size-4" />
           {{ downloading() ? 'Generando…' : 'PDF' }}
         </button>
         @if (e.status === 'PENDING' || e.status === 'ACCEPTED') {
           @if (whatsapp(); as url) {
-            <a class="btn btn-secondary" [href]="url" target="_blank" rel="noopener">
+            <a
+              class="btn btn-secondary order-2 col-span-2 sm:order-none"
+              [href]="url"
+              target="_blank"
+              rel="noopener"
+            >
               <app-icon name="message-circle" class="size-4" /> Enviar por WhatsApp
             </a>
           } @else {
             <button
               type="button"
-              class="btn btn-secondary"
+              class="btn btn-secondary order-2 col-span-2 sm:order-none"
               disabled
               title="El dueño no tiene celular registrado: agrégalo en su ficha"
             >
@@ -81,23 +95,42 @@
           }
         }
         @if (canEdit() && e.status === 'PENDING') {
-          <button type="button" class="btn btn-secondary" (click)="open('reject')">
+          <button
+            type="button"
+            class="btn btn-secondary order-1 sm:order-none"
+            (click)="open('reject')"
+          >
             No aceptó
           </button>
-          <button type="button" class="btn btn-primary" (click)="open('accept')">
+          <button
+            type="button"
+            class="btn btn-primary order-1 sm:order-none"
+            (click)="open('accept')"
+          >
             <app-icon name="check" class="size-4" /> Aceptó
           </button>
         }
         @if (canEdit() && e.status === 'ACCEPTED') {
-          <button type="button" class="btn btn-ghost text-slate-600" (click)="open('reject')">
+          <button
+            type="button"
+            class="btn btn-ghost order-1 text-slate-600 sm:order-none"
+            (click)="open('reject')"
+          >
             El dueño desistió
           </button>
-          <button type="button" class="btn btn-primary" (click)="openConvert()">
+          <button
+            type="button"
+            class="btn btn-primary order-1 sm:order-none"
+            (click)="openConvert()"
+          >
             <app-icon name="stethoscope" class="size-4" /> Cargar a la atención
           </button>
         }
         @if (e.status === 'CONVERTED' && e.visitId) {
-          <a [routerLink]="['/atenciones', e.visitId]" class="btn btn-primary">
+          <a
+            [routerLink]="['/atenciones', e.visitId]"
+            class="btn btn-primary order-1 col-span-2 sm:order-none"
+          >
             <app-icon name="stethoscope" class="size-4" /> Ver atención
           </a>
         }
@@ -105,7 +138,7 @@
           <a
             routerLink="/presupuestos/nuevo"
             [queryParams]="{ petId: e.pet.id, mascota: e.pet.name, cliente: e.client.name }"
-            class="btn btn-primary"
+            class="btn btn-primary order-1 col-span-2 sm:order-none"
           >
             <app-icon name="plus" class="size-4" /> Emitir uno nuevo
           </a>
@@ -142,7 +175,7 @@
 
           <div class="p-7 sm:p-10">
             <header class="flex flex-wrap items-start justify-between gap-6">
-              <div class="flex min-w-0 items-start gap-4">
+              <div class="flex min-w-0 flex-1 basis-64 items-start gap-4">
                 @if (logoUrl(); as logo) {
                   <img
                     [src]="logo"
@@ -165,7 +198,7 @@
                 </div>
               </div>
               <div
-                class="min-w-[52mm] overflow-hidden rounded-xl text-right ring-1 ring-anil-200 print:ring-black"
+                class="min-w-[52mm] shrink-0 overflow-hidden rounded-xl text-right ring-1 ring-anil-200 print:ring-black"
               >
                 <p
                   class="bg-anil-600 px-4 py-1.5 text-[10.5px] font-semibold tracking-[0.18em] text-white uppercase print:bg-white print:text-black"
@@ -239,12 +272,14 @@
                   >
                     P. unit.
                   </th>
-                  <th
-                    scope="col"
-                    class="w-24 py-2 pr-3 text-right font-semibold max-sm:hidden print:table-cell"
-                  >
-                    Dscto.
-                  </th>
+                  @if (hasDiscount()) {
+                    <th
+                      scope="col"
+                      class="w-24 py-2 pr-3 text-right font-semibold max-sm:hidden print:table-cell"
+                    >
+                      Dscto.
+                    </th>
+                  }
                   <th scope="col" class="w-28 rounded-r-lg py-2 pr-3 text-right font-semibold">
                     Importe
                   </th>
@@ -252,7 +287,7 @@
               </thead>
               <tbody>
                 @for (i of e.items; track i.id; let n = $index) {
-                  <tr class="border-b border-slate-200 align-top">
+                  <tr class="break-inside-avoid border-b border-slate-200 align-top">
                     <td class="py-2.5 pl-3 text-slate-500 tabular-nums">{{ n + 1 }}</td>
                     <td class="py-2.5 pr-3">
                       {{ i.description }}
@@ -266,12 +301,14 @@
                     >
                       {{ money(i.unitPrice) }}
                     </td>
-                    <td
-                      class="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums max-sm:hidden print:table-cell"
-                      [class.text-emerald-700]="i.discount"
-                    >
-                      {{ i.discount ? '− ' + money(i.discount) : '—' }}
-                    </td>
+                    @if (hasDiscount()) {
+                      <td
+                        class="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums max-sm:hidden print:table-cell"
+                        [class.text-emerald-700]="i.discount"
+                      >
+                        {{ i.discount ? '− ' + money(i.discount) : '—' }}
+                      </td>
+                    }
                     <td class="py-2.5 pr-3 text-right font-medium whitespace-nowrap tabular-nums">
                       {{ money(i.total) }}
                     </td>
@@ -280,96 +317,118 @@
               </tbody>
             </table>
 
-            <!-- Notas y totales -->
-            <div
-              class="mt-5 grid gap-5 sm:grid-cols-[minmax(0,1fr)_17rem] print:grid-cols-[1fr_17rem]"
-            >
-              <div>
-                @if (e.notes) {
-                  <div
-                    class="rounded-xl bg-slate-50 p-3.5 print:bg-white print:ring-1 print:ring-black/40"
-                  >
-                    <p class="text-[10.5px] font-semibold tracking-wider text-slate-500 uppercase">
-                      Indicaciones
-                    </p>
-                    <p class="mt-1 whitespace-pre-line">{{ e.notes }}</p>
-                  </div>
-                }
-              </div>
-              <dl class="space-y-1.5 sm:col-start-2">
-                @if (amounts().discount) {
-                  <div class="flex justify-between text-slate-600">
-                    <dt>Subtotal</dt>
-                    <dd class="tabular-nums">{{ money(amounts().gross) }}</dd>
-                  </div>
-                  <div class="flex justify-between text-emerald-700">
-                    <dt>Descuentos</dt>
-                    <dd class="tabular-nums">− {{ money(amounts().discount) }}</dd>
-                  </div>
-                }
-                <div class="flex justify-between text-slate-600">
-                  <dt>Op. gravada</dt>
-                  <dd class="tabular-nums">{{ money(e.taxable) }}</dd>
+            <!-- Total, condiciones y firmas van juntos: nunca se parten entre dos hojas -->
+            <div class="break-inside-avoid" data-pdf-keep>
+              <!-- Notas y totales -->
+              <div
+                class="mt-5 grid gap-5 sm:grid-cols-[minmax(0,1fr)_17rem] print:grid-cols-[1fr_17rem]"
+              >
+                <div>
+                  @if (e.notes) {
+                    <div
+                      class="rounded-xl bg-slate-50 p-3.5 print:bg-white print:ring-1 print:ring-black/40"
+                    >
+                      <p
+                        class="text-[10.5px] font-semibold tracking-wider text-slate-500 uppercase"
+                      >
+                        Indicaciones
+                      </p>
+                      <p class="mt-1 whitespace-pre-line">{{ e.notes }}</p>
+                    </div>
+                  }
                 </div>
-                @if (amounts().exempt) {
+                <dl class="space-y-1.5 sm:col-start-2">
+                  @if (amounts().discount) {
+                    <div class="flex justify-between text-slate-600">
+                      <dt>Subtotal</dt>
+                      <dd class="tabular-nums">{{ money(amounts().gross) }}</dd>
+                    </div>
+                    <div class="flex justify-between text-emerald-700">
+                      <dt>Descuentos</dt>
+                      <dd class="tabular-nums">− {{ money(amounts().discount) }}</dd>
+                    </div>
+                  }
                   <div class="flex justify-between text-slate-600">
-                    <dt>Op. exonerada</dt>
-                    <dd class="tabular-nums">{{ money(amounts().exempt) }}</dd>
+                    <dt>Op. gravada</dt>
+                    <dd class="tabular-nums">{{ money(e.taxable) }}</dd>
                   </div>
-                }
-                <div class="flex justify-between text-slate-600">
-                  <dt>IGV 18 %</dt>
-                  <dd class="tabular-nums">{{ money(e.igv) }}</dd>
+                  @if (amounts().exempt) {
+                    <div class="flex justify-between text-slate-600">
+                      <dt>Op. exonerada</dt>
+                      <dd class="tabular-nums">{{ money(amounts().exempt) }}</dd>
+                    </div>
+                  }
+                  <div class="flex justify-between text-slate-600">
+                    <dt>IGV 18 %</dt>
+                    <dd class="tabular-nums">{{ money(e.igv) }}</dd>
+                  </div>
+                  <div
+                    class="!mt-3 flex items-baseline justify-between rounded-xl bg-anil-50 px-3.5 py-3 ring-1 ring-anil-100 print:bg-white print:ring-black"
+                  >
+                    <dt class="font-semibold text-anil-900 print:text-black">Total</dt>
+                    <dd class="font-display text-[22px] font-bold tabular-nums">
+                      {{ money(e.total) }}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              <!-- Condiciones -->
+              <div class="mt-7 border-t border-slate-200 pt-4">
+                <p class="text-[10.5px] font-semibold tracking-wider text-slate-500 uppercase">
+                  Condiciones
+                </p>
+                <ul class="mt-1.5 list-disc space-y-0.5 pl-4 text-[11.5px] text-slate-600">
+                  <li>
+                    Precios en soles, IGV incluido. Válido hasta el
+                    {{ e.validUntil | fecha: 'calendar' }}.
+                  </li>
+                  <li>
+                    Puede variar si durante el procedimiento se requieren servicios adicionales; se
+                    informarán y consultarán antes de realizarse.
+                  </li>
+                  <li>Este documento no es un comprobante de pago.</li>
+                </ul>
+              </div>
+
+              <!-- Unos 25 mm para firmar a mano -->
+              <footer class="mt-[25mm] grid gap-x-10 gap-y-[25mm] sm:grid-cols-2 print:grid-cols-2">
+                <div
+                  class="border-t-[1.5px] border-slate-700 pt-1.5 text-center print:border-black"
+                >
+                  <p class="font-medium">{{ e.createdBy.fullName }}</p>
+                  @if (e.createdBy.licenseNumber) {
+                    <p class="text-slate-600">C.M.V.P. {{ e.createdBy.licenseNumber }}</p>
+                  } @else {
+                    <p class="text-slate-600">{{ e.clinic.name }}</p>
+                  }
                 </div>
                 <div
-                  class="!mt-3 flex items-baseline justify-between rounded-xl bg-anil-50 px-3.5 py-3 ring-1 ring-anil-100 print:bg-white print:ring-black"
+                  class="border-t-[1.5px] border-slate-700 pt-1.5 text-center print:border-black"
                 >
-                  <dt class="font-semibold text-anil-900 print:text-black">Total</dt>
-                  <dd class="font-display text-[22px] font-bold tabular-nums">
-                    {{ money(e.total) }}
-                  </dd>
+                  <p class="font-medium">Conformidad del propietario</p>
+                  <p class="text-slate-600">{{ e.client.name }}</p>
+                  <!-- El documento ya registrado sale impreso; si no hay, queda para llenar a mano -->
+                  <p class="mt-3 text-slate-700" data-owner-sign>
+                    @if (e.client.docNumber) {
+                      {{ docLabel[e.client.docType ?? 'DNI'] ?? 'Doc.' }} {{ e.client.docNumber }}
+                    } @else {
+                      DNI: ________________
+                    }
+                    · Fecha: ____/____/______
+                  </p>
                 </div>
-              </dl>
+              </footer>
             </div>
-
-            <!-- Condiciones -->
-            <div class="mt-7 border-t border-slate-200 pt-4">
-              <p class="text-[10.5px] font-semibold tracking-wider text-slate-500 uppercase">
-                Condiciones
-              </p>
-              <ul class="mt-1.5 list-disc space-y-0.5 pl-4 text-[11.5px] text-slate-600">
-                <li>
-                  Precios en soles, IGV incluido. Válido hasta el
-                  {{ e.validUntil | fecha: 'calendar' }}.
-                </li>
-                <li>
-                  Puede variar si durante el procedimiento se requieren servicios adicionales; se
-                  informarán y consultarán antes de realizarse.
-                </li>
-                <li>Este documento no es un comprobante de pago.</li>
-              </ul>
-            </div>
-
-            <footer class="mt-12 grid gap-10 sm:grid-cols-2 print:grid-cols-2">
-              <div class="border-t border-slate-400 pt-1.5 text-center">
-                <p class="font-medium">{{ e.createdBy.fullName }}</p>
-                @if (e.createdBy.licenseNumber) {
-                  <p class="text-slate-600">C.M.V.P. {{ e.createdBy.licenseNumber }}</p>
-                } @else {
-                  <p class="text-slate-600">{{ e.clinic.name }}</p>
-                }
-              </div>
-              <div class="border-t border-slate-400 pt-1.5 text-center">
-                <p class="font-medium">Conformidad del propietario</p>
-                <p class="text-slate-600">{{ e.client.name }}</p>
-              </div>
-            </footer>
           </div>
         </article>
       </div>
 
       <!-- Seguimiento -->
-      <aside class="space-y-4 print:hidden xl:sticky xl:top-6" aria-label="Seguimiento">
+      <aside
+        class="-order-1 space-y-4 print:hidden xl:sticky xl:top-6 xl:order-none"
+        aria-label="Seguimiento"
+      >
         <section class="card p-5" aria-labelledby="est-track">
           <h2 id="est-track" class="text-xs font-semibold tracking-wide text-slate-500 uppercase">
             Seguimiento
@@ -508,7 +567,8 @@
           </ol>
         </section>
 
-        <section class="card p-5" aria-labelledby="est-money">
+        <!-- En celular y tablet el total ya está en el documento -->
+        <section class="card p-5 max-xl:hidden" aria-labelledby="est-money">
           <h2 id="est-money" class="text-xs font-semibold tracking-wide text-slate-500 uppercase">
             Importe
           </h2>

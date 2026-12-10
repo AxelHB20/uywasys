@@ -12,6 +12,7 @@ import {
   clinicDay,
   fromDbDate,
   startOfDayIn,
+  toDbDate,
 } from '../common/time/clinic-day.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { Role, VisitType } from '../generated/prisma/enums.js';
@@ -49,6 +50,8 @@ const clinicalForbidden = () =>
   );
 
 const PAGE_SIZE = 20;
+/** La próxima cita recomendada puede ser hasta un año después */
+const NEXT_VISIT_MAX_DAYS = 365;
 
 /** Campos del SOAP que se guardan tal cual (null borra) */
 /** Cuántos diagnósticos se sugieren */
@@ -544,6 +547,7 @@ export class VisitsService {
     id: number,
     dto: UpdateVisitDto,
   ): Promise<VisitDetail> {
+    let nextVisit: { from: string | null; to: string | null } | null = null;
     await this.prisma.$transaction(async (tx) => {
       const visit = await this.lockOpen(tx, actor.clinicId, id);
       // Consulta: recepción solo registra el motivo y el triaje (peso y temperatura)
@@ -552,6 +556,7 @@ export class VisitsService {
           ...SOAP_FIELDS,
           'notes',
           'diagnosisDefinitive',
+          'nextVisitOn',
         ] as const;
         if (clinical.some((k) => dto[k as keyof UpdateVisitDto] !== undefined))
           throw new ForbiddenException(
@@ -568,6 +573,23 @@ export class VisitsService {
           (data as Record<string, unknown>)[key] = dto[key];
       if (dto.diagnosisDefinitive !== undefined)
         data.diagnosisDefinitive = dto.diagnosisDefinitive;
+      if (dto.nextVisitOn !== undefined) {
+        const to = await this.checkNextVisit(
+          tx,
+          actor,
+          visit.type,
+          dto.nextVisitOn,
+        );
+        const current = await tx.visit.findUniqueOrThrow({
+          where: { id },
+          select: { nextVisitOn: true },
+        });
+        const from = fromDbDate(current.nextVisitOn);
+        if (from !== to) {
+          data.nextVisitOn = to ? toDbDate(to) : null;
+          nextVisit = { from, to };
+        }
+      }
       await tx.visit.update({ where: { id }, data });
       if (dto.weightKg != null)
         await tx.pet.update({
@@ -575,6 +597,19 @@ export class VisitsService {
           data: { weightKg: dto.weightKg },
         });
     });
+    const changed = nextVisit as {
+      from: string | null;
+      to: string | null;
+    } | null;
+    if (changed)
+      await this.audit.log({
+        clinicId: actor.clinicId,
+        userId: actor.id,
+        action: 'visit.next_visit',
+        entity: 'visit',
+        entityId: id,
+        data: { proximaCita: { antes: changed.from, ahora: changed.to } },
+      });
     return this.get(actor.clinicId, id);
   }
 
@@ -715,6 +750,41 @@ export class VisitsService {
           'Es un internamiento: se cierra al dar de alta desde Hospitalización',
         hospitalizationId: hospitalization.id,
       });
+  }
+
+  /**
+   * Próxima cita recomendada: solo en consultas, la pone el veterinario o el administrador, desde
+   * mañana y dentro de un año (días de la clínica). Devuelve la fecha a guardar o null.
+   */
+  private async checkNextVisit(
+    tx: Prisma.TransactionClient,
+    actor: AuthUser,
+    type: VisitType,
+    value: string | null,
+  ): Promise<string | null> {
+    if (actor.role !== 'ADMIN' && actor.role !== 'VET')
+      throw new ForbiddenException(
+        'La próxima cita la recomienda el veterinario',
+      );
+    if (type !== 'CONSULTATION')
+      throw new BadRequestException(
+        'La próxima cita se recomienda en las consultas',
+      );
+    if (value === null) return null;
+    if (fromDbDate(toDbDate(value)) !== value)
+      throw new BadRequestException('La fecha de la próxima cita no es válida');
+    const { timezone } = await tx.clinic.findUniqueOrThrow({
+      where: { id: actor.clinicId },
+      select: { timezone: true },
+    });
+    const today = clinicDay(timezone);
+    if (value <= today)
+      throw new BadRequestException(
+        'Esa fecha ya pasó: elige una desde mañana',
+      );
+    if (value > addDays(today, NEXT_VISIT_MAX_DAYS))
+      throw new BadRequestException('Elige una fecha dentro del próximo año');
+    return value;
   }
 
   private async lockOpen(

@@ -1,5 +1,6 @@
 import { VisitDetail } from '../../core/services/visits.models';
-import { formatDate } from '../../shared/utils/dates';
+import { formatDate, limaToday } from '../../shared/utils/dates';
+import { howToBook, nextVisitSentence } from '../../shared/utils/next-visit';
 
 /**
  * Borrador de las indicaciones para el dueño: diagnóstico, plan, medicamentos y vacunas de hoy.
@@ -33,6 +34,15 @@ export function ownerInstructions(v: VisitDetail): string {
         `• ${i.name}${i.nextDueAt ? ` (próxima dosis: ${formatDate(i.nextDueAt, 'calendar')})` : ''}`,
     );
   if (doses.length) blocks.push(`Vacunas y desparasitaciones de hoy:\n${doses.join('\n')}`);
+  // Solo una recomendación: la cita se reserva en recepción
+  if (v.nextVisitOn)
+    blocks.push(
+      `Próxima cita (recomendación del médico): ${nextVisitSentence(
+        v.pet.name,
+        v.nextVisitOn,
+        limaToday(),
+      )}. ${howToBook(v.clinic?.phone)}`,
+    );
 
   return blocks.join('\n\n');
 }

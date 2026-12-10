@@ -40,7 +40,7 @@ const order = (extra: Partial<LabOrder> = {}): LabOrder => ({
   resultAt: '2026-11-10T18:00:00Z',
   resultBy: 'Carmen',
   resultText: 'Hto 38 %',
-  attachment: { id: 9, fileName: 'resultado.pdf', mime: 'application/pdf' },
+  files: [{ id: 9, fileName: 'resultado.pdf', mime: 'application/pdf' }],
   reviewedAt: null,
   reviewedBy: null,
   interpretation: null,
@@ -302,12 +302,124 @@ describe('LabOrdersComponent (exámenes)', () => {
     input.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(el.textContent).toContain('hemograma.pdf');
-    el.querySelector<HTMLButtonElement>('[aria-label="Quitar archivo"]')!.click();
+    el.querySelector<HTMLButtonElement>('[aria-label="Quitar hemograma.pdf"]')!.click();
     fixture.detectChanges();
     expect(el.textContent).not.toContain('hemograma.pdf');
     // Sin archivo ni valores: pide uno de los dos
     el.querySelector<HTMLFormElement>('#lab-result-form')!.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
     expect(el.textContent).toContain('Sube el archivo del resultado o escribe los valores');
+  });
+
+  /** Elige archivos en el input (como el selector del sistema con varios marcados) */
+  function pick(el: HTMLElement, files: File[]) {
+    const input = el.querySelector<HTMLInputElement>('#lab-file')!;
+    expect(input.multiple).toBe(true);
+    Object.defineProperty(input, 'files', { value: files, configurable: true });
+    input.dispatchEvent(new Event('change'));
+  }
+  const pdf = (name: string) => new File(['%PDF'], name, { type: 'application/pdf' });
+
+  it('varios archivos: se suben uno tras otro y se suman al examen; sin repetidos', async () => {
+    const { fixture, el, text, button } = render('RECEPTION', [
+      order({ status: 'SAMPLE_TAKEN', resultText: null, resultAt: null, files: [] }),
+    ]);
+    button('Subir resultado')!.click();
+    fixture.detectChanges();
+    const hoja1 = pdf('hoja-1.pdf');
+    pick(el, [hoja1, pdf('hoja-2.pdf')]);
+    fixture.detectChanges();
+    expect(text()).toContain('2 archivos');
+    // El mismo archivo otra vez no se agrega
+    pick(el, [hoja1]);
+    fixture.detectChanges();
+    expect(text()).toContain('Ese archivo ya está en la lista');
+    expect(text()).toContain('2 archivos');
+
+    el.querySelector<HTMLFormElement>('#lab-result-form')!.dispatchEvent(new Event('submit'));
+    await tick();
+    fixture.detectChanges();
+    expect(button('Subiendo')!.textContent).toContain('Subiendo 1 de 2');
+    const first = http.expectOne('/api/lab-orders/1/result');
+    expect((first.request.body as FormData).get('file')).toBeTruthy();
+    first.flush(order({ files: [{ id: 20, fileName: 'hoja-1.pdf', mime: 'application/pdf' }] }));
+    await tick();
+    fixture.detectChanges();
+    expect(button('Subiendo')!.textContent).toContain('Subiendo 2 de 2');
+    http.expectOne('/api/lab-orders/1/result').flush(
+      order({
+        files: [
+          { id: 20, fileName: 'hoja-1.pdf', mime: 'application/pdf' },
+          { id: 21, fileName: 'hoja-2.pdf', mime: 'application/pdf' },
+        ],
+      }),
+    );
+    await tick();
+    fixture.detectChanges();
+    // Terminó: la ventana se cierra
+    expect(el.querySelector('dialog[open] #lab-result-form')).toBeNull();
+  });
+
+  it('si falla uno a la mitad, los anteriores quedan y la ventana sigue con los que faltan', async () => {
+    const { fixture, el, text, button } = render('RECEPTION', [
+      order({ status: 'SAMPLE_TAKEN', resultText: null, resultAt: null, files: [] }),
+    ]);
+    button('Subir resultado')!.click();
+    fixture.detectChanges();
+    pick(el, [pdf('hoja-1.pdf'), pdf('hoja-2.pdf')]);
+    fixture.detectChanges();
+    el.querySelector<HTMLFormElement>('#lab-result-form')!.dispatchEvent(new Event('submit'));
+    await tick();
+    http
+      .expectOne('/api/lab-orders/1/result')
+      .flush(order({ files: [{ id: 20, fileName: 'hoja-1.pdf', mime: 'application/pdf' }] }));
+    await tick();
+    http
+      .expectOne('/api/lab-orders/1/result')
+      .flush(
+        { message: 'Solo se aceptan fotos (JPG, PNG, WebP) o PDF' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await tick();
+    fixture.detectChanges();
+    expect(text()).toContain('Se subieron 1 de 2');
+    expect(text()).toContain('Este examen ya tiene 1 archivo');
+    expect(text()).toContain('hoja-2.pdf');
+    expect(el.querySelector('[aria-label="Quitar hoja-1.pdf"]')).toBeNull();
+  });
+
+  it('no pasa de 20 archivos por examen', () => {
+    const saved = Array.from({ length: 19 }, (_, i) => ({
+      id: 100 + i,
+      fileName: `h${i}.pdf`,
+      mime: 'application/pdf',
+    }));
+    const { fixture, el, text, button } = render('VET', [order({ files: saved })]);
+    el.querySelector<HTMLButtonElement>('[aria-controls="lab-menu-1"]')!.click();
+    fixture.detectChanges();
+    button('Cambiar resultado')!.click();
+    fixture.detectChanges();
+    pick(el, [pdf('a.pdf'), pdf('b.pdf')]);
+    fixture.detectChanges();
+    expect(text()).toContain('1 no se agregaron');
+    expect(text()).toContain('1 archivo');
+  });
+
+  it('muestra todos los archivos: fotos en miniatura y PDF como botón', () => {
+    const { fixture, el } = render('RECEPTION', [
+      order({
+        files: [
+          { id: 30, fileName: 'placa.jpg', mime: 'image/jpeg' },
+          { id: 31, fileName: 'informe.pdf', mime: 'application/pdf' },
+        ],
+      }),
+    ]);
+    el.querySelector<HTMLButtonElement>('[aria-controls="lab-detail-1"]')!.click();
+    fixture.detectChanges();
+    const thumb = el.querySelector<HTMLImageElement>('img[alt="Abrir placa.jpg"]')!;
+    expect(thumb.getAttribute('src')).toBe('/api/attachments/30/thumb');
+    expect(thumb.closest('a')!.getAttribute('href')).toBe('/api/attachments/30/file');
+    const doc = [...el.querySelectorAll('a')].find((a) => a.textContent?.includes('informe.pdf'))!;
+    expect(doc.getAttribute('href')).toBe('/api/attachments/31/file');
   });
 });

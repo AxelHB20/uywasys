@@ -195,6 +195,12 @@ describe('ActivityPage (bitácora)', () => {
 });
 
 describe('describeActivity', () => {
+  it('la próxima cita recomendada: fecha antes → ahora, legible', () => {
+    expect(describeActivity({ proximaCita: { antes: null, ahora: '2026-12-16' } })).toEqual([
+      'Próxima cita: — → 16/12/2026',
+    ]);
+  });
+
   it('cambios de precio y de usuario como antes → ahora, sin ids técnicos', () => {
     expect(describeActivity({ presentation: 'Tableta', before: 2, after: 2.5 })).toEqual([
       'Precio: S/ 2.00 → S/ 2.50',

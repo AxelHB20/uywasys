@@ -1,5 +1,6 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import type {
+  AppointmentStatus,
   BaseUnit,
   CareServiceCategory,
   ChargeKind,
@@ -22,6 +23,8 @@ import {
   toPrescriptionSummary,
 } from '../medical/prescription.views.js';
 import type { PrescriptionSummary } from '../medical/prescription.views.js';
+import { fromDbDate } from '../common/time/clinic-day.js';
+import { readOpeningHours } from '../clinic/opening-hours.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -174,6 +177,15 @@ export const VISIT_DETAIL_SELECT = {
   ...VISIT_SUMMARY_SELECT,
   temperatureC: true,
   notes: true,
+  nextVisitOn: true,
+  // La cita que recepción agendó desde la recomendación (cancelada o no vino = sin reservar)
+  followUps: {
+    where: { status: { in: ['SCHEDULED', 'CONFIRMED', 'ARRIVED'] } },
+    orderBy: { startsAt: 'asc' },
+    take: 1,
+    select: { id: true, startsAt: true, status: true },
+  },
+  clinic: { select: { phone: true, openingHours: true } },
   anamnesis: true,
   heartRate: true,
   respiratoryRate: true,
@@ -252,6 +264,16 @@ export interface VisitSummary {
 export interface VisitDetail extends Omit<VisitSummary, 'pet' | 'client'> {
   temperatureC: number | null;
   notes: string | null;
+  /** Próxima cita que recomienda el veterinario (AAAA-MM-DD) */
+  nextVisitOn: string | null;
+  /** La cita reservada desde esa recomendación, si sigue vigente */
+  nextAppointment: {
+    id: number;
+    startsAt: Date;
+    status: AppointmentStatus;
+  } | null;
+  /** Para los textos al dueño y el aviso de día sin atención (1 = lunes … 7 = domingo) */
+  clinic: { phone: string | null; closedDays: number[] };
   anamnesis: string | null;
   heartRate: number | null;
   respiratoryRate: number | null;
@@ -315,8 +337,17 @@ export function toVisitSummary(
 
 export function toVisitDetail(row: DetailRow): VisitDetail {
   const charges = row.charges.map(toChargeView);
+  const { followUps, clinic, nextVisitOn, ...rest } = row;
   return {
-    ...row,
+    ...rest,
+    nextVisitOn: fromDbDate(nextVisitOn),
+    nextAppointment: followUps[0] ?? null,
+    clinic: {
+      phone: clinic.phone,
+      closedDays: readOpeningHours(clinic.openingHours)
+        .filter((d) => !d.open)
+        .map((d) => d.day),
+    },
     weightKg: num(row.weightKg),
     temperatureC: num(row.temperatureC),
     capillaryRefillS: num(row.capillaryRefillS),

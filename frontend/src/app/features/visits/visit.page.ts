@@ -67,6 +67,16 @@ import { ToastService } from '../../shared/ui/toast/toast.service';
 import { formatPhone } from '../../shared/utils/peru';
 import { whatsappPhone } from '../../core/services/grooming.models';
 import { ownerInstructions, ownerMessage } from './owner-instructions';
+import { limaToday } from '../../shared/utils/dates';
+import {
+  NEXT_VISIT_SHORTCUTS,
+  addDaysTo,
+  addMonthsTo,
+  isoWeekday,
+  longDate,
+  nextVisitError,
+  nextVisitSentence,
+} from '../../shared/utils/next-visit';
 import { petAge } from '../../shared/utils/pet-age';
 import { SPECIES_ICONS, clientCode, petCode } from '../../shared/utils/records';
 import { formatQty, money, unitLabel } from '../../shared/utils/stock';
@@ -372,6 +382,71 @@ export class VisitPage {
   /** "Cerrar atención": la consulta la cierra el veterinario o el administrador */
   protected readonly canClose = computed(() => this.editable() && !this.triageOnly());
 
+  // ── Próxima cita recomendada (no reserva: la cita la agenda recepción) ──
+  protected readonly nextVisitShortcuts = NEXT_VISIT_SHORTCUTS;
+  protected readonly today = limaToday();
+  protected readonly nextVisitMin = addDaysTo(this.today, 1);
+  protected readonly nextVisitMax = addDaysTo(this.today, 365);
+  /** Lo que muestra la atención: lo escrito ahora, o lo guardado si no se puede editar */
+  protected readonly nextVisit = computed(() =>
+    this.editable() && !this.triageOnly()
+      ? this.formValues().nextVisitOn || null
+      : (this.visit()?.nextVisitOn ?? null),
+  );
+  protected readonly nextVisitErrorText = computed(() => {
+    const day = this.formValues().nextVisitOn;
+    return day ? nextVisitError(day, this.today) : null;
+  });
+  protected readonly shortcutDays = computed(() =>
+    this.nextVisitShortcuts.map((s) => {
+      const base = this.today;
+      const day = s.months ? addMonthsTo(base, s.months) : addDaysTo(base, s.days);
+      return { ...s, day, on: this.formValues().nextVisitOn === day };
+    }),
+  );
+  /** "El dueño leerá: «Toffee debe volver el …»" */
+  protected readonly nextVisitPreview = computed(() => {
+    const day = this.nextVisit();
+    const v = this.visit();
+    if (!day || !v || this.nextVisitErrorText()) return null;
+    return `${nextVisitSentence(v.pet.name, day, this.today)}. Para reservar, acércate a recepción.`;
+  });
+  /** Aviso (no bloquea): ese día la clínica no atiende según su horario */
+  protected readonly closedDayWarning = computed(() => {
+    const day = this.nextVisit();
+    const closed = this.visit()?.clinic?.closedDays ?? [];
+    if (!day || this.nextVisitErrorText() || !closed.includes(isoWeekday(day))) return null;
+    return `${longDate(day)}: ese día la clínica no atiende. Puedes dejarla o elegir otro día.`;
+  });
+  /** Resumen: «Agendar cita» abre Citas con la mascota, el médico y la fecha ya puestos */
+  protected readonly bookingQuery = computed(() => {
+    const v = this.visit();
+    const day = v?.nextVisitOn;
+    if (!v || !day) return null;
+    return {
+      nueva: 1,
+      fecha: day,
+      petId: v.pet.id,
+      mascota: v.pet.name,
+      cliente: v.client.name,
+      medico: v.attendedBy.id,
+      desde: v.id,
+      motivo: 'Control',
+    };
+  });
+  protected readonly nextVisitLong = computed(() => {
+    const day = this.visit()?.nextVisitOn;
+    return day ? longDate(day) : '';
+  });
+
+  protected setNextVisit(day: string): void {
+    const control = this.notesForm.controls.nextVisitOn;
+    if (control.disabled) return;
+    control.setValue(day);
+    control.markAsDirty();
+    control.markAsTouched();
+  }
+
   /** Peso que parece un error de tipeo (más del doble o menos de la mitad del anterior) */
   protected readonly weightSuspicious = computed(() => {
     const before = this.context()?.previousWeight?.kg;
@@ -456,6 +531,14 @@ export class VisitPage {
     }),
     diagnosis: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(300)] }),
     diagnosisDefinitive: new FormControl(false, { nonNullable: true }),
+    /** Próxima cita recomendada (AAAA-MM-DD; vacía = sin recomendación) */
+    nextVisitOn: new FormControl('', {
+      nonNullable: true,
+      validators: (c) => {
+        const value = String(c.value ?? '');
+        return value && nextVisitError(value, limaToday()) ? { nextVisit: true } : null;
+      },
+    }),
   });
   /** Lo que hay escrito ahora (signos vitales, peso): alimenta los avisos */
   private readonly formValues = toSignal(
@@ -794,6 +877,7 @@ export class VisitPage {
           physicalExam: toText(v.physicalExam),
           diagnosis: toText(v.diagnosis),
           diagnosisDefinitive: v.diagnosisDefinitive,
+          nextVisitOn: v.nextVisitOn || null,
         }
       : {};
     const triage = {
@@ -1250,7 +1334,13 @@ export class VisitPage {
     const v = this.visit();
     if (!v || !this.isConsultation()) return '';
     const f = this.formValues();
-    return ownerInstructions({ ...v, diagnosis: f.diagnosis, notes: f.notes });
+    const next = this.notesForm.controls.nextVisitOn;
+    return ownerInstructions({
+      ...v,
+      diagnosis: f.diagnosis,
+      notes: f.notes,
+      nextVisitOn: next.valid ? f.nextVisitOn || null : (v.nextVisitOn ?? null),
+    });
   });
   /** Hay algo que contarle al dueño */
   protected readonly hasInstructions = computed(() => this.ownerBody().length > 0);
@@ -1376,6 +1466,7 @@ export class VisitPage {
       physicalExam: visit.physicalExam ?? '',
       diagnosis: visit.diagnosis ?? '',
       diagnosisDefinitive: visit.diagnosisDefinitive,
+      nextVisitOn: visit.nextVisitOn ?? '',
     });
     this.saveState.set('idle');
   }

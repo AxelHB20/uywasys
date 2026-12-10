@@ -145,6 +145,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'visit.open': 'Abrió una atención',
   'visit.close': 'Cerró una atención',
   'visit.cancel': 'Canceló una atención',
+  'visit.next_visit': 'Recomendó la próxima cita',
   'visit.addendum': 'Agregó una adenda a una atención cerrada',
   'immunization.create': 'Registró una vacuna o desparasitación',
   'immunization.void': 'Anuló una vacuna o desparasitación',
@@ -437,6 +438,7 @@ const KEY_LABELS: Record<string, string> = {
   charged: 'Se cobró',
   fechaEmision: 'Fecha de emisión',
   notaDeVenta: 'Nota de venta',
+  proximaCita: 'Próxima cita',
 };
 
 const VALUE_LABELS: Record<string, Record<string, string>> = {
@@ -473,6 +475,8 @@ function value(key: string, v: unknown): string {
   if ((key === 'rol' || key === 'role') && typeof v === 'string' && v in ROLE_LABELS)
     return ROLE_LABELS[v as Role];
   if (typeof v === 'string' && VALUE_LABELS[key]?.[v]) return VALUE_LABELS[key][v];
+  // Fecha sin hora (próxima cita): 2026-12-16 → 16/12/2026
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return v.split('-').reverse().join('/');
   return String(v);
 }
 

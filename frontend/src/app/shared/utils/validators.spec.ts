@@ -25,9 +25,16 @@ describe('apiErrorMessage', () => {
     expect(
       apiErrorMessage(error(500, { message: 'Error interno del servidor', reference: '7F3A09C2' })),
     ).toBe('Ocurrió un error inesperado. Si se repite, avisa a soporte con el código 7F3A09C2.');
-    expect(apiErrorMessage(error(502, null))).toBe(
+    expect(apiErrorMessage(error(500, null))).toBe(
       'Ocurrió un error inesperado. Inténtalo de nuevo en unos minutos.',
     );
+  });
+
+  it('servidor reiniciándose (al publicar): pide esperar, no asusta con "error"', () => {
+    for (const status of [502, 503, 504])
+      expect(apiErrorMessage(error(status, null))).toBe(
+        'El sistema se está actualizando. Espera unos segundos e inténtalo de nuevo.',
+      );
   });
 });
 

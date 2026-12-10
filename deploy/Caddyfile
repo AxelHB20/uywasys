@@ -21,6 +21,10 @@
 	# La app de Angular: cualquier ruta que no sea un archivo carga index.html
 	handle {
 		root * /srv
+		# Las rutas de la app (/caja, /mascotas/…) no son archivos y sirven index.html: también se
+		# revisa siempre, así al publicar nadie se queda con la versión vieja
+		@route not file
+		header @route Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

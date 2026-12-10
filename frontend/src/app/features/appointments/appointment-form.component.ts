@@ -47,6 +47,8 @@ export interface AppointmentDraft {
   vetId?: number | null;
   pet?: PickedPet | null;
   reason?: string;
+  /** Se agenda desde la próxima cita que recomendó el veterinario en esa atención */
+  fromVisitId?: number;
 }
 
 /** Agendar o reprogramar una cita. Si el veterinario ya tiene otra cita, ofrece el sobrecupo. */
@@ -295,12 +297,34 @@ export class AppointmentFormComponent implements OnInit {
           d.time && this.slots.includes(d.time)
             ? d.time
             : ((d.day === this.today ? nextSlot() : null) ?? '09:00'),
-        vetId: d.vetId ?? null,
+        // El médico de la atención, si atiende citas (si no, queda «cualquiera»)
+        vetId: d.vetId && this.staff().some((s) => s.id === d.vetId) ? d.vetId : null,
         reason: d.reason ?? '',
       });
       this.pet.set(d.pet ?? null);
+      // La lista del personal puede llegar después: el médico se elige al llegar
+      if (d.vetId && !this.form.controls.vetId.value) this.pendingVet.set(d.vetId);
     }
     this.form.valueChanges.subscribe(() => this.overlap.set(null));
+  }
+
+  private readonly pendingVet = signal<number | null>(null);
+  private readonly applyPendingVet = effect(() => {
+    const id = this.pendingVet();
+    if (!id || !this.staff().some((s) => s.id === id)) return;
+    untracked(() => {
+      const vet = this.form.controls.vetId;
+      if (vet.value === null && !vet.dirty) vet.setValue(id);
+      this.pendingVet.set(null);
+    });
+  });
+
+  /** Unida a la atención solo si sigue siendo la misma mascota */
+  private fromVisit(): { fromVisitId?: number } {
+    const d = this.draft();
+    return d?.fromVisitId && d.pet && this.pet()?.petId === d.pet.petId
+      ? { fromVisitId: d.fromVisitId }
+      : {};
   }
 
   protected bad(name: 'day'): boolean {
@@ -335,7 +359,7 @@ export class AppointmentFormComponent implements OnInit {
     this.busy.emit(true);
     const request = editing
       ? this.api.update(editing.id, body)
-      : this.api.create({ ...body, petId: this.pet()!.petId });
+      : this.api.create({ ...body, petId: this.pet()!.petId, ...this.fromVisit() });
     request.subscribe({
       next: (saved) => {
         this.saving = false;

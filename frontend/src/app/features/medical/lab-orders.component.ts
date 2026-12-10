@@ -10,7 +10,7 @@ import {
 import { rxResource } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { of } from 'rxjs';
+import { concatMap, from, of, tap } from 'rxjs';
 import { SessionService } from '../../core/auth/session.service';
 import { CareServicesService } from '../../core/services/care-services.service';
 import {
@@ -18,6 +18,7 @@ import {
   LAB_STEPS,
   LabOrder,
   LabStatus,
+  MAX_LAB_FILES,
   labWhatsapp,
 } from '../../core/services/lab.models';
 import { LabService } from '../../core/services/lab.service';
@@ -38,6 +39,21 @@ const kb = (bytes: number) =>
   bytes >= 1024 * 1024
     ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+const fileKey = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
+const previewOf = (f: File) =>
+  f.type.startsWith('image/') && typeof URL.createObjectURL === 'function'
+    ? URL.createObjectURL(f)
+    : null;
+
+/** Archivo elegido para el resultado, antes de subirlo */
+interface PickedFile {
+  /** Nombre, peso y fecha: para no agregar dos veces el mismo */
+  key: string;
+  file: File;
+  /** Vista previa de la foto (se libera al quitarla o cerrar) */
+  preview: string | null;
+}
 
 type MenuAction = 'result' | 'cancel';
 
@@ -325,15 +341,42 @@ interface LabGroup {
                                   {{ o.resultText }}
                                 </p>
                               }
-                              @if (o.attachment; as file) {
-                                <a
-                                  [href]="fileUrl(file.id)"
-                                  target="_blank"
-                                  rel="noopener"
-                                  class="mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-3 font-medium text-anil-700 ring-1 ring-slate-200 hover:bg-anil-50"
+                              @if (o.files.length) {
+                                <ul
+                                  class="mt-2 flex flex-wrap gap-2"
+                                  aria-label="Archivos del resultado"
                                 >
-                                  <app-icon name="file-text" class="size-4" /> {{ file.fileName }}
-                                </a>
+                                  @for (file of o.files; track file.id) {
+                                    <li class="max-w-full">
+                                      @if (file.mime.startsWith('image/')) {
+                                        <a
+                                          [href]="fileUrl(file.id)"
+                                          target="_blank"
+                                          rel="noopener"
+                                          class="block size-16 overflow-hidden rounded-lg bg-white ring-1 ring-slate-200 hover:ring-anil-400"
+                                          [title]="file.fileName"
+                                        >
+                                          <img
+                                            [src]="thumbUrl(file.id)"
+                                            [alt]="'Abrir ' + file.fileName"
+                                            loading="lazy"
+                                            class="size-full object-cover"
+                                          />
+                                        </a>
+                                      } @else {
+                                        <a
+                                          [href]="fileUrl(file.id)"
+                                          target="_blank"
+                                          rel="noopener"
+                                          class="inline-flex min-h-10 max-w-full items-center gap-2 rounded-lg bg-white px-3 font-medium text-anil-700 ring-1 ring-slate-200 hover:bg-anil-50"
+                                        >
+                                          <app-icon name="file-text" class="size-4 shrink-0" />
+                                          <span class="truncate">{{ file.fileName }}</span>
+                                        </a>
+                                      }
+                                    </li>
+                                  }
+                                </ul>
                               }
                             </div>
                             @if (o.interpretation) {
@@ -567,29 +610,33 @@ interface LabGroup {
         class="space-y-4"
       >
         <div>
-          <span id="lab-file-label" class="field-label">Archivo del resultado</span>
+          <span id="lab-file-label" class="field-label">Archivos del resultado</span>
           @if (touch) {
-            <!-- Celular y tablet: la cámara primero -->
+            <!-- Celular y tablet: la cámara primero (una foto por vez) -->
             <div class="mt-1.5 grid gap-2">
               <label class="btn btn-primary h-12 w-full cursor-pointer">
-                <app-icon name="image" class="size-4" /> Tomar foto
+                <app-icon name="image" class="size-4" />
+                {{ picked().length ? 'Tomar otra foto' : 'Tomar foto' }}
                 <input
                   type="file"
                   accept="image/*"
                   capture="environment"
                   class="sr-only"
                   aria-describedby="lab-file-help"
+                  [disabled]="saving()"
                   (change)="pickFile($event)"
                 />
               </label>
               <label class="btn btn-secondary h-12 w-full cursor-pointer">
-                <app-icon name="file-text" class="size-4" /> Elegir archivo o PDF
+                <app-icon name="file-text" class="size-4" /> Elegir archivos o PDF
                 <input
                   id="lab-file"
                   type="file"
+                  multiple
                   [attr.accept]="accept"
                   class="sr-only"
                   aria-describedby="lab-file-help"
+                  [disabled]="saving()"
                   (change)="pickFile($event)"
                 />
               </label>
@@ -608,67 +655,90 @@ interface LabGroup {
                 <app-icon name="upload" class="size-5" />
               </span>
               <p class="mt-2 text-sm font-semibold text-slate-900">
-                Arrastra el PDF o la foto aquí
+                Arrastra los PDF o las fotos aquí
               </p>
               <label class="btn btn-primary mt-3 h-10 cursor-pointer text-sm">
-                <app-icon name="file-text" class="size-4" /> Elegir archivo
+                <app-icon name="file-text" class="size-4" /> Elegir archivos
                 <input
                   id="lab-file"
                   type="file"
+                  multiple
                   [attr.accept]="accept"
                   class="sr-only"
                   aria-describedby="lab-file-help"
+                  [disabled]="saving()"
                   (change)="pickFile($event)"
                 />
               </label>
             </div>
           }
           <p id="lab-file-help" class="mt-1.5 text-xs text-slate-500">
-            PDF o foto (JPG, PNG, del iPhone) · las fotos se comprimen solas.
+            PDF o fotos (JPG, PNG, del iPhone) · puedes subir varios · las fotos se comprimen solas.
           </p>
+          @if (resultFor()?.files?.length; as saved) {
+            <p class="mt-1 text-xs text-slate-500">
+              Este examen ya tiene {{ saved === 1 ? '1 archivo' : saved + ' archivos' }}: los nuevos
+              se suman.
+            </p>
+          }
           @if (fileError(); as e) {
             <p class="field-error" role="alert">{{ e }}</p>
           }
-          @if (file(); as f) {
-            <div class="mt-2 flex items-center gap-3 rounded-xl p-2 ring-1 ring-slate-200">
-              @if (preview(); as src) {
-                <img
-                  [src]="src"
-                  alt="Vista previa del resultado"
-                  class="size-12 rounded-lg object-cover"
-                />
-              } @else {
-                <span
-                  class="grid size-12 place-items-center rounded-lg bg-rose-50 text-[10px] font-bold text-rose-700"
-                  aria-hidden="true"
-                  >PDF</span
+          @if (picked().length) {
+            <p class="mt-3 text-sm font-medium text-slate-700">
+              {{ picked().length === 1 ? '1 archivo' : picked().length + ' archivos' }}
+            </p>
+            <ul class="mt-1.5 space-y-2" aria-label="Archivos para subir">
+              @for (p of picked(); track p.key) {
+                <li
+                  class="rounded-xl p-2 ring-1"
+                  [class]="rowError(p) ? 'bg-rose-50/50 ring-rose-300' : 'ring-slate-200'"
                 >
+                  <div class="flex items-center gap-3">
+                    @if (p.preview; as src) {
+                      <img [src]="src" alt="" class="size-12 shrink-0 rounded-lg object-cover" />
+                    } @else {
+                      <span
+                        class="grid size-12 shrink-0 place-items-center rounded-lg bg-rose-50 text-[10px] font-bold text-rose-700"
+                        aria-hidden="true"
+                        >{{ p.file.type.startsWith('image/') ? 'FOTO' : 'PDF' }}</span
+                      >
+                    }
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate text-sm font-medium text-slate-900">{{
+                        p.file.name
+                      }}</span>
+                      <span class="block text-xs text-slate-500">{{ rowSize(p.file) }}</span>
+                    </span>
+                    <button
+                      type="button"
+                      class="grid size-10 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-40"
+                      [attr.aria-label]="'Quitar ' + p.file.name"
+                      [disabled]="saving()"
+                      (click)="removeFile(p.key)"
+                    >
+                      <app-icon name="x" class="size-4" />
+                    </button>
+                  </div>
+                  @if (rowError(p); as e) {
+                    <p class="field-error mt-1 px-1">{{ e }}</p>
+                  }
+                </li>
               }
-              <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-medium text-slate-900">{{ f.name }}</span>
-                <span class="block text-xs text-slate-500">{{ fileSize() }}</span>
-              </span>
-              <button
-                type="button"
-                class="grid size-10 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"
-                aria-label="Quitar archivo"
-                (click)="setFile(null)"
-              >
-                <app-icon name="x" class="size-4" />
-              </button>
-            </div>
-            @if (f.type.startsWith('image/')) {
+            </ul>
+            @if (hasPhotos()) {
               <label class="mt-2 flex items-start gap-2 text-sm text-slate-700">
                 <input
                   type="checkbox"
                   class="mt-0.5 size-4 accent-anil-600"
                   [checked]="original()"
-                  (change)="setOriginal($any($event.target).checked)"
+                  [disabled]="saving()"
+                  (change)="original.set($any($event.target).checked)"
                 />
                 <span>
                   Subir en calidad original
                   <span class="block text-xs text-slate-500">
-                    Sin comprimir (máximo 10 MB): para radiografías o microscopio.
+                    Sin comprimir (máximo 10 MB cada una): para radiografías o microscopio.
                   </span>
                 </span>
               </label>
@@ -703,7 +773,11 @@ interface LabGroup {
           @if (saving()) {
             <app-icon name="loader" class="size-4 animate-spin" />
           }
-          Guardar resultado
+          @if (progress(); as pr) {
+            Subiendo {{ pr.done + 1 }} de {{ pr.total }}…
+          } @else {
+            Guardar resultado
+          }
         </button>
       </ng-container>
     </app-modal>
@@ -728,15 +802,39 @@ interface LabGroup {
           @if (o.resultText) {
             <p class="mt-2 whitespace-pre-line text-slate-800">{{ o.resultText }}</p>
           }
-          @if (o.attachment; as file) {
-            <a
-              [href]="fileUrl(file.id)"
-              target="_blank"
-              rel="noopener"
-              class="mt-2 inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-3 font-medium text-anil-700 ring-1 ring-slate-200 hover:bg-anil-50"
-            >
-              <app-icon name="file-text" class="size-4" /> Abrir {{ file.fileName }}
-            </a>
+          @if (o.files.length) {
+            <ul class="mt-2 flex flex-wrap gap-2" aria-label="Archivos del resultado">
+              @for (file of o.files; track file.id) {
+                <li class="max-w-full">
+                  @if (file.mime.startsWith('image/')) {
+                    <a
+                      [href]="fileUrl(file.id)"
+                      target="_blank"
+                      rel="noopener"
+                      class="block size-20 overflow-hidden rounded-lg bg-white ring-1 ring-slate-200 hover:ring-anil-400"
+                      [title]="file.fileName"
+                    >
+                      <img
+                        [src]="thumbUrl(file.id)"
+                        [alt]="'Abrir ' + file.fileName"
+                        loading="lazy"
+                        class="size-full object-cover"
+                      />
+                    </a>
+                  } @else {
+                    <a
+                      [href]="fileUrl(file.id)"
+                      target="_blank"
+                      rel="noopener"
+                      class="inline-flex min-h-10 max-w-full items-center gap-2 rounded-lg bg-white px-3 font-medium text-anil-700 ring-1 ring-slate-200 hover:bg-anil-50"
+                    >
+                      <app-icon name="file-text" class="size-4 shrink-0" />
+                      <span class="truncate">Abrir {{ file.fileName }}</span>
+                    </a>
+                  }
+                </li>
+              }
+            </ul>
           }
         </div>
       }
@@ -921,22 +1019,18 @@ export class LabOrdersComponent {
   // ── Resultado, revisión y cancelación ──
   protected readonly resultFor = signal<LabOrder | null>(null);
   protected readonly resultText = new FormControl('', { nonNullable: true });
-  protected readonly file = signal<File | null>(null);
+  /** Archivos elegidos: se suben uno tras otro y se suman a los que ya tiene el examen */
+  protected readonly picked = signal<PickedFile[]>([]);
   protected readonly accept = CLINICAL_ACCEPT;
-  /** Subir la foto sin comprimir */
+  /** Subir las fotos sin comprimir */
   protected readonly original = signal(false);
   protected readonly fileError = signal<string | null>(null);
   protected readonly dragging = signal(false);
-  /** Vista previa de la foto elegida (se libera al cerrar) */
-  protected readonly preview = signal<string | null>(null);
-  protected readonly fileSize = computed(() => {
-    const f = this.file();
-    if (!f) return '';
-    const isPhoto = f.type.startsWith('image/');
-    return isPhoto && !this.original()
-      ? `${kb(f.size)} · se comprime al subir (unos ${kb(Math.min(f.size, 350 * 1024))})`
-      : kb(f.size);
-  });
+  /** Mientras sube varios: «Subiendo 2 de 3…» */
+  protected readonly progress = signal<{ done: number; total: number } | null>(null);
+  protected readonly hasPhotos = computed(() =>
+    this.picked().some((p) => p.file.type.startsWith('image/')),
+  );
   protected readonly resultError = signal<string | null>(null);
   protected readonly reviewFor = signal<LabOrder | null>(null);
   protected readonly interpretation = new FormControl('', {
@@ -1025,7 +1119,7 @@ export class LabOrdersComponent {
   }
 
   protected openResult(o: LabOrder): void {
-    this.setFile(null);
+    this.clearFiles();
     this.fileError.set(null);
     this.original.set(false);
     this.resultError.set(null);
@@ -1035,14 +1129,14 @@ export class LabOrdersComponent {
 
   protected pickFile(event: Event): void {
     const inputEl = event.target as HTMLInputElement;
-    this.useFile(inputEl.files?.[0] ?? null);
+    this.addFiles(Array.from(inputEl.files ?? []));
     inputEl.value = '';
   }
 
   protected dropFile(event: DragEvent): void {
     event.preventDefault();
     this.dragging.set(false);
-    this.useFile(event.dataTransfer?.files?.[0] ?? null);
+    this.addFiles(Array.from(event.dataTransfer?.files ?? []));
   }
 
   protected dragOver(event: DragEvent): void {
@@ -1050,58 +1144,129 @@ export class LabOrdersComponent {
     this.dragging.set(true);
   }
 
-  private useFile(file: File | null): void {
-    const error = file ? clinicalFileError(file, this.original()) : null;
-    this.fileError.set(error);
-    this.setFile(file && !error ? file : null);
-    if (file && !error) this.resultError.set(null);
+  /** Suma archivos a la lista: sin repetidos y sin pasar el máximo del examen */
+  private addFiles(files: File[]): void {
+    if (!files.length) return;
+    const list = this.picked();
+    const keys = new Set(list.map((p) => p.key));
+    const fresh: File[] = [];
+    let repeated = 0;
+    for (const file of files) {
+      const key = fileKey(file);
+      if (keys.has(key)) repeated++;
+      else {
+        keys.add(key);
+        fresh.push(file);
+      }
+    }
+    const room = MAX_LAB_FILES - (this.resultFor()?.files.length ?? 0) - list.length;
+    const taken = fresh.slice(0, Math.max(0, room));
+    const notes: string[] = [];
+    if (repeated)
+      notes.push(
+        repeated === 1
+          ? 'Ese archivo ya está en la lista'
+          : `${repeated} archivos ya estaban en la lista`,
+      );
+    if (taken.length < fresh.length)
+      notes.push(
+        `Un examen admite hasta ${MAX_LAB_FILES} archivos: ${fresh.length - taken.length} no se agregaron`,
+      );
+    this.fileError.set(notes.length ? notes.join('. ') : null);
+    if (!taken.length) return;
+    this.resultError.set(null);
+    this.picked.set([
+      ...list,
+      ...taken.map((file) => ({ key: fileKey(file), file, preview: previewOf(file) })),
+    ]);
   }
 
-  protected setFile(file: File | null): void {
-    const old = this.preview();
-    if (old) URL.revokeObjectURL(old);
-    this.preview.set(
-      file?.type.startsWith('image/') && typeof URL.createObjectURL === 'function'
-        ? URL.createObjectURL(file)
-        : null,
-    );
-    this.file.set(file);
+  protected removeFile(key: string): void {
+    const gone = this.picked().find((p) => p.key === key);
+    if (gone?.preview) URL.revokeObjectURL(gone.preview);
+    this.picked.update((list) => list.filter((p) => p.key !== key));
+  }
+
+  private clearFiles(): void {
+    for (const p of this.picked()) if (p.preview) URL.revokeObjectURL(p.preview);
+    this.picked.set([]);
+  }
+
+  /** Error de un archivo (tipo o peso); depende de «calidad original» */
+  protected rowError(p: PickedFile): string | null {
+    return clinicalFileError(p.file, this.original());
+  }
+
+  protected rowSize(f: File): string {
+    return f.type.startsWith('image/') && !this.original() && f.size > 350 * 1024
+      ? `${kb(f.size)} · se comprime al subir (unos ${kb(350 * 1024)})`
+      : kb(f.size);
   }
 
   protected closeResult(): void {
-    this.setFile(null);
+    this.clearFiles();
     this.resultFor.set(null);
-  }
-
-  protected setOriginal(value: boolean): void {
-    this.original.set(value);
-    const f = this.file();
-    if (f) this.fileError.set(clinicalFileError(f, value));
   }
 
   protected submitResult(): void {
     const o = this.resultFor();
     if (!o) return;
     const text = this.resultText.value.trim() || null;
-    if (!text && !this.file()) {
+    const files = this.picked();
+    if (!text && !files.length) {
       this.resultError.set('Sube el archivo del resultado o escribe los valores');
       return;
     }
-    if (this.fileError()) return;
+    if (files.some((p) => this.rowError(p))) {
+      this.resultError.set('Quita los archivos marcados en rojo para continuar');
+      return;
+    }
+    // Uno por uno: si uno falla, los anteriores ya quedaron guardados
+    const steps = files.length
+      ? files.map((p, i) => ({ picked: p as PickedFile | null, text: i === 0 ? text : null }))
+      : [{ picked: null as PickedFile | null, text }];
+    const total = files.length;
+    let last: LabOrder | null = null;
+    let done = 0;
     this.saving.set(true);
-    this.api.result(o.id, text, this.file(), this.original()).subscribe({
-      next: (order) => {
-        this.saving.set(false);
-        this.closeResult();
-        this.toast.success(
-          this.isVet()
-            ? 'Resultado guardado: revísalo'
-            : 'Resultado guardado: el veterinario lo revisará',
-        );
-        this.changed.emit(order);
-      },
-      error: (error: unknown) => this.fail(error),
-    });
+    this.resultError.set(null);
+    this.progress.set(total > 1 ? { done: 0, total } : null);
+    from(steps)
+      .pipe(
+        concatMap((step) =>
+          this.api.result(o.id, step.text, step.picked?.file ?? null, this.original()).pipe(
+            tap((order) => {
+              last = order;
+              done++;
+              if (step.picked) this.removeFile(step.picked.key);
+              if (total > 1) this.progress.set({ done: Math.min(done, total - 1), total });
+            }),
+          ),
+        ),
+      )
+      .subscribe({
+        complete: () => {
+          this.saving.set(false);
+          this.progress.set(null);
+          this.closeResult();
+          const what = total > 1 ? `Resultado guardado (${total} archivos)` : 'Resultado guardado';
+          this.toast.success(
+            this.isVet() ? `${what}: revísalo` : `${what}: el veterinario lo revisará`,
+          );
+          if (last) this.changed.emit(last);
+        },
+        error: (error: unknown) => {
+          this.saving.set(false);
+          this.progress.set(null);
+          if (!last) return this.fail(error);
+          // Se guardó una parte: la ventana sigue abierta con los que faltan
+          this.resultFor.set(last);
+          this.changed.emit(last);
+          this.resultError.set(
+            `Se subieron ${done} de ${total}. ${apiErrorMessage(error)} Vuelve a intentar con los que quedan.`,
+          );
+        },
+      });
   }
 
   protected openReview(o: LabOrder): void {
@@ -1255,6 +1420,10 @@ export class LabOrdersComponent {
 
   protected fileUrl(id: number): string {
     return this.api.fileUrl(id);
+  }
+
+  protected thumbUrl(id: number): string {
+    return this.api.thumbUrl(id);
   }
 
   protected whatsapp(o: LabOrder): string {

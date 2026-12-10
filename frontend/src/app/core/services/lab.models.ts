@@ -3,6 +3,15 @@ import { PetSex, Species } from './clients.models';
 export type LabStatus = 'REQUESTED' | 'SAMPLE_TAKEN' | 'RESULT_READY' | 'REVIEWED' | 'CANCELLED';
 export type LabFilter = 'pending' | 'ready' | 'reviewed' | 'cancelled' | 'all';
 
+export interface LabFile {
+  id: number;
+  fileName: string;
+  mime: string;
+}
+
+/** Archivos por resultado de examen (igual que el servidor) */
+export const MAX_LAB_FILES = 20;
+
 export interface LabOrder {
   id: number;
   code: string;
@@ -34,7 +43,8 @@ export interface LabOrder {
   resultAt: string | null;
   resultBy: string | null;
   resultText: string | null;
-  attachment: { id: number; fileName: string; mime: string } | null;
+  /** Archivos del resultado (PDF o fotos), en el orden en que se subieron */
+  files: LabFile[];
   reviewedAt: string | null;
   reviewedBy: string | null;
   interpretation: string | null;

@@ -89,6 +89,12 @@ export class CreateAppointmentDto {
   @IsOptional()
   @IsBoolean()
   allowOverlap?: boolean;
+
+  /** Se agenda desde la próxima cita que recomendó el veterinario en esa atención */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  fromVisitId?: number;
 }
 
 export class UpdateAppointmentDto {

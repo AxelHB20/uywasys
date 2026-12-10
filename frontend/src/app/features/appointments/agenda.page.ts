@@ -206,6 +206,9 @@ export class AgendaPage implements OnDestroy {
   readonly mascota = input<string>();
   readonly cliente = input<string>();
   readonly motivo = input<string>();
+  /** Desde la próxima cita recomendada: el médico de la atención y la atención de origen */
+  readonly medico = input<string>();
+  readonly desde = input<string>();
   /** ?vista=semana | dia */
   readonly vista = input<string>();
 
@@ -779,6 +782,8 @@ export class AgendaPage implements OnDestroy {
                 ? { petId, petName: this.mascota()!, clientName: this.cliente() ?? '' }
                 : null,
             reason: this.motivo() ?? '',
+            vetId: Number(this.medico()) || null,
+            fromVisitId: Number(this.desde()) || undefined,
           });
           // Que recargar la página no vuelva a abrir el formulario
           this.syncUrl();

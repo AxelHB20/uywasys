@@ -1,5 +1,7 @@
 import { VisitDetail } from '../../core/services/visits.models';
 import { ownerInstructions, ownerMessage } from './owner-instructions';
+import { limaToday } from '../../shared/utils/dates';
+import { addDaysTo, weekdayDate } from '../../shared/utils/next-visit';
 
 const base = {
   diagnosis: 'Gastroenteritis',
@@ -58,5 +60,19 @@ describe('indicaciones para el dueño', () => {
     expect(ownerMessage(base, 'Huellitas', 'Texto')).toBe(
       'Hola Rosa, estas son las indicaciones para Toby de su atención del 28/10/2026 en Huellitas:\n\nTexto\n\nCualquier duda, escríbenos por aquí.',
     );
+  });
+  it('termina con la próxima cita recomendada y cómo reservarla (solo si hay fecha)', () => {
+    const day = addDaysTo(limaToday(), 7);
+    const text = ownerInstructions({
+      ...base,
+      nextVisitOn: day,
+      clinic: { phone: '987000111', closedDays: [7] },
+    } as VisitDetail);
+    expect(
+      text.endsWith(
+        `Próxima cita (recomendación del médico): Toby debe volver el ${weekdayDate(day)} (en 7 días). Para reservar tu cita, acércate a recepción o llama al 987 000 111.`,
+      ),
+    ).toBe(true);
+    expect(ownerInstructions(base)).not.toContain('Próxima cita');
   });
 });

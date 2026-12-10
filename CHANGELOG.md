@@ -4,6 +4,40 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Presupuesto en varias hojas y firma (10 dic)
+- **PDF descargado sin cortes feos:** las hojas se cortan siempre entre filas o bloques, nunca a la mitad de un ítem; si una hoja empieza en medio de la tabla, se repiten los títulos de las columnas. Aplica a todos los PDF que descarga el sistema (boleta, factura, nota de venta, cierre de caja, presupuesto). Sin hojas vacías al final.
+- **Cada hoja dice de qué presupuesto es** (impreso y PDF): al pie «PR-00003 · Hoja 1 de 2» (y «Continúa en la hoja 2» en el PDF); desde la hoja 2, arriba «PR-00003 · Concepto · Mascota · continuación». En la impresión lo dibujan Chrome y Edge en el margen.
+- **Total, indicaciones, condiciones y firmas siempre juntos:** si no entran al final de una hoja, pasan completos a la siguiente.
+- **Firma:** unos 25 mm para firmar a mano y líneas más oscuras. Debajo de «Conformidad del propietario» sale su documento ya registrado (p. ej. «DNI 44993253») y «Fecha: ___/___/____»; si no tiene documento registrado, queda «DNI: ______» para llenar. El presupuesto no es comprobante de pago: SUNAT no le exige datos; la firma solo deja constancia de que el dueño aceptó.
+
+### Presupuesto: cabecera con nombre largo y orden en celular (10 dic)
+- **Nombre de la clínica largo** (p. ej. «CLINICA QUIRURGICA VETERINARIA EL AMOR DE PAPA»): pasa a dos líneas y el recuadro «PRESUPUESTO · PR-… · Emitido · Válido hasta» se queda arriba a la derecha (antes se bajaba). En celular, el nombre completo arriba y el recuadro debajo. Igual en pantalla, impresión y PDF.
+- **Columna «Dscto.»** solo si algún ítem tiene descuento (antes salía llena de «—»).
+- **Celular:** primero la decisión («No aceptó» y «Aceptó» en una fila), luego «Enviar por WhatsApp» a lo ancho y al final «Imprimir» y «PDF». La tarjeta «Seguimiento» (y el propietario) sale antes del documento; la tarjeta «Importe» se oculta en celular y tablet porque el total ya está en el documento.
+
+### Próxima cita recomendada (9 dic)
+- **En la consulta**, debajo de «Plan y tratamiento»: «Próxima cita (opcional)» con **7 días · 15 días · 1 mes** o calendario, y una X para quitarla. Se guarda sola como el plan. Debajo: «El dueño leerá: «Toffee debe volver el miércoles 16/12/2026 (en 7 días). Para reservar, acércate a recepción.»».
+- **Solo recomienda, no reserva:** la cita la agenda recepción. Desde mañana y hasta un año; una fecha pasada no se guarda. Si ese día la clínica no atiende (según su horario), avisa en ámbar sin bloquear.
+- **Lo que recibe el dueño:** la **receta impresa** muestra «PRÓXIMA CITA · RECOMENDACIÓN DEL MÉDICO» con la fecha y «Para reservar tu cita, acércate a recepción o llama al …»; las **indicaciones por WhatsApp o impresas** terminan con lo mismo, también cuando no hay receta.
+- **Recepción:** en el resumen de la atención ve «Recomendación del médico · el dueño aún no la reserva» y **Agendar cita**, que abre Citas con la mascota, el médico, la fecha y el motivo ya puestos. La cita queda unida a la atención: reservada dice «Reservada: …»; si la cancelan vuelve a «sin reservar».
+- **Reglas:** solo en consultas; la ponen el veterinario o el administrador (recepción no puede, lo valida el servidor); cerrada la atención queda fija; el cambio queda en la bitácora («Próxima cita: — → 16/12/2026»). La pantalla de la receta no cambia; sin fecha, la receta y el WhatsApp salen igual que antes.
+- **Base de datos:** migración `20261209210000_proxima_cita` (columnas nuevas y vacías `visits.next_visit_on` y `appointments.from_visit_id`); no toca datos existentes.
+
+### Exámenes: varios archivos por resultado (9 dic)
+- **Subir varios:** en «Subir resultado» se eligen o arrastran varios PDF o fotos a la vez; en celular, «Tomar foto» y luego «Tomar otra foto». Cada archivo en su fila (vista previa, nombre, peso y quitar); «Subir en calidad original» vale para todas las fotos.
+- **Se suman, no reemplazan:** volver a subir mientras no esté revisado agrega los archivos nuevos (antes el anterior se reemplazaba y quedaba suelto en Archivos). En Archivos y consentimientos se llaman «Resultado EX-00162: …», «Resultado EX-00162 (2): …».
+- **Uno por uno:** se suben de a uno («Subiendo 2 de 3…»); si uno falla, los anteriores quedan guardados y la ventana sigue con los que faltan. Sin repetidos; hasta 20 archivos por examen (10 MB cada uno, como siempre).
+- **Ver todos:** en el examen y en «Revisar e interpretar» las fotos salen en miniatura y los PDF como botón; al tocar se abre el original. Un archivo anulado deja de verse en el examen.
+- **Base de datos:** migración `20261209190000_varios_archivos_examen` (columna `attachments.lab_order_id`); los resultados que ya tenían archivo lo conservan solos al publicar.
+
+### Publicar sin que nadie tenga que recargar (9 dic)
+- **Versión nueva sola:** cada 5 minutos y al volver a la pestaña, el sistema revisa si se publicó una versión nueva. Si la hay, la **próxima pantalla que se abra ya carga la versión nueva** (sin avisos ni botones). Nunca recarga en medio de un cobro o de un formulario: solo al cambiar de pantalla y si la pantalla deja salir.
+- **Red de seguridad:** si una pestaña vieja pide una pantalla de la versión anterior que ya no existe, recarga una vez y la abre (sin error en pantalla ni recargas en bucle).
+- **Servidor reiniciándose al publicar:** las consultas que solo leen (cola, avisos, listas) se reintentan solas a los 2, 5 y 10 segundos; el usuario no ve nada. Lo que guarda o cobra no se reintenta solo (sin riesgo de cobro doble) y, si falla, dice «El sistema se está actualizando. Espera unos segundos e inténtalo de nuevo.» en vez de «error inesperado».
+- **Precarga por rol:** cada usuario baja por adelantado solo las pantallas que puede abrir (recepción ya no baja Reportes; la configuración de facturación solo soporte).
+- **Caddy:** las rutas de la app (`/caja`, `/mascotas/…`) ahora también dicen «revisar siempre» (antes solo `/`): por eso a veces había que recargar la pestaña para ver la versión nueva.
+- Probado de punta a punta con Caddy 2.10 y dos versiones reales: detecta la nueva sin recargar en la pantalla, abre la siguiente ya actualizada, recupera una pantalla vieja borrada, aguanta ~10 s de servidor caído y recepción no baja Reportes.
+
 ### Imágenes y pantallas más rápidas (9 dic)
 - **Miniaturas en «Archivos y consentimientos»:** la lista ya no baja cada imagen completa para el cuadrito; usa una miniatura WebP de hasta 480 px (unos 3–40 kB). Se crea la primera vez que se pide y se guarda (las imágenes ya subidas también la tienen). Al abrirla se ve el **original, sin cambios**. Si una imagen no se puede leer, la lista muestra el original.
 - **Cada imagen se baja una sola vez:** los archivos subidos (y su miniatura) y el logo de la clínica se guardan en el navegador de quien los abrió; la segunda vez abren al instante. Solo en ese navegador (nunca en un intermediario); un archivo subido nunca cambia y el logo cambia de dirección al cambiarlo.

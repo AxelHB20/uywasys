@@ -194,13 +194,60 @@ describe('Exámenes de laboratorio (e2e)', () => {
       status: 'RESULT_READY',
       resultText: 'Hto 38 %',
     });
-    expect(ready.body.attachment.mime).toBe('application/pdf');
-    // El resultado queda en la historia como "Análisis" de la atención
+    expect(ready.body.files).toEqual([
+      expect.objectContaining({
+        fileName: 'resultado.pdf',
+        mime: 'application/pdf',
+      }),
+    ]);
+    // Llegó otra hoja: se suma al resultado, no reemplaza a la primera; los valores se conservan
+    const more = await http()
+      .post(`/api/lab-orders/${order.id}/result`)
+      .set(as('RECEPTION'))
+      .attach('file', pdf, 'hoja-2.pdf')
+      .expect(200);
+    expect(
+      more.body.files.map((f: { fileName: string }) => f.fileName),
+    ).toEqual(['resultado.pdf', 'hoja-2.pdf']);
+    expect(more.body.resultText).toBe('Hto 38 %');
+    // Los dos quedan en la historia como "Análisis" de la atención; el segundo lleva su número
     const files = await http()
       .get(`/api/pets/${order.pet.id}/attachments?visitId=${visitId}`)
       .set(as('VET'))
       .expect(200);
-    expect(files.body[0]).toMatchObject({ kind: 'LAB' });
+    const labFiles = files.body.filter(
+      (f: { kind: string }) => f.kind === 'LAB',
+    );
+    expect(labFiles).toHaveLength(2);
+    expect(labFiles.map((f: { title: string }) => f.title)).toContainEqual(
+      expect.stringMatching(/^Resultado EX-\d+ \(2\): /),
+    );
+    // Un archivo anulado deja de verse en el examen
+    await http()
+      .post(`/api/attachments/${more.body.files[1].id}/void`)
+      .set(as('RECEPTION'))
+      .send({ reason: 'Era de otra mascota' })
+      .expect(201);
+    const afterVoid = await http()
+      .get(`/api/visits/${visitId}/lab-orders`)
+      .set(as('VET'))
+      .expect(200);
+    expect(
+      afterVoid.body.find((o: { id: number }) => o.id === order.id).files,
+    ).toHaveLength(1);
+    // Máximo 20 archivos por examen (los anulados no cuentan)
+    for (let i = 0; i < 19; i++)
+      await http()
+        .post(`/api/lab-orders/${order.id}/result`)
+        .set(as('RECEPTION'))
+        .attach('file', pdf, `extra-${i}.pdf`)
+        .expect(200);
+    const full = await http()
+      .post(`/api/lab-orders/${order.id}/result`)
+      .set(as('RECEPTION'))
+      .attach('file', pdf, 'una-mas.pdf')
+      .expect(400);
+    expect(full.body.message).toContain('20 archivos');
 
     // En "Necesita atención" del veterinario
     const alerts = await http()

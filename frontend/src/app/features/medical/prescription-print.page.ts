@@ -12,7 +12,8 @@ import { SEX_LABELS, SPECIES_LABELS } from '../../core/services/clients.models';
 import { PrescriptionPrint, posology } from '../../core/services/medical.models';
 import { PrescriptionsService } from '../../core/services/prescriptions.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
-import { formatDate } from '../../shared/utils/dates';
+import { formatDate, limaToday } from '../../shared/utils/dates';
+import { howToBook, nextVisitSentence } from '../../shared/utils/next-visit';
 import { formatPhone } from '../../shared/utils/peru';
 import { petAge } from '../../shared/utils/pet-age';
 import { petCode } from '../../shared/utils/records';
@@ -155,6 +156,23 @@ import { BackLinkComponent } from '../../shared/ui/back-link/back-link.component
             </div>
           }
 
+          @if (nextVisit(); as nv) {
+            <!-- Recomendación del médico: no es una cita reservada -->
+            <div
+              class="mt-4 flex gap-2.5 rounded border-[1.5px] border-black px-3 py-2"
+              data-next-visit
+            >
+              <app-icon name="calendar" class="mt-0.5 size-4 shrink-0" />
+              <div>
+                <p class="text-[10.5px] font-bold tracking-wide">
+                  PRÓXIMA CITA · RECOMENDACIÓN DEL MÉDICO
+                </p>
+                <p class="text-[13px]">{{ nv.sentence }}.</p>
+                <p class="text-[11.5px]">{{ nv.howToBook }}</p>
+              </div>
+            </div>
+          }
+
           @if (hasControlled()) {
             <p class="mt-4 rounded border-2 border-black px-2 py-1.5 text-[11px]">
               <strong>* Medicamento controlado.</strong> Receta retenida N.º {{ r.code }}: queda en
@@ -200,6 +218,15 @@ export class PrescriptionPrintPage {
   protected readonly hasControlled = computed(
     () => this.rx()?.items.some((i) => i.controlled) ?? false,
   );
+  /** Próxima cita recomendada en la atención ("en 7 días" cuenta desde hoy, al imprimir) */
+  protected readonly nextVisit = computed(() => {
+    const r = this.rx();
+    if (!r?.nextVisitOn) return null;
+    return {
+      sentence: nextVisitSentence(r.pet.name, r.nextVisitOn, limaToday()),
+      howToBook: howToBook(r.clinic.phone),
+    };
+  });
 
   constructor() {
     effect(() => {

@@ -19,7 +19,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { ChargesService } from '../visits/charges.service.js';
 import { AttachmentsService } from './attachments.service.js';
 import { normalizeSearch } from '../common/text/search.js';
-import { LAB_OVERDUE_DAYS } from './lab.constants.js';
+import { LAB_OVERDUE_DAYS, MAX_LAB_FILES } from './lab.constants.js';
 import type { UploadedAttachment } from './attachments.service.js';
 import type {
   CreateLabOrderDto,
@@ -66,7 +66,8 @@ export interface LabOrderView {
   resultAt: Date | null;
   resultBy: string | null;
   resultText: string | null;
-  attachment: { id: number; fileName: string; mime: string } | null;
+  /** Archivos del resultado (PDF o fotos), en el orden en que se subieron; sin los anulados */
+  files: { id: number; fileName: string; mime: string }[];
   reviewedAt: Date | null;
   reviewedBy: string | null;
   interpretation: string | null;
@@ -110,8 +111,10 @@ const SELECT = {
   resultAt: true,
   resultById: true,
   resultText: true,
-  attachment: {
-    select: { id: true, fileName: true, mime: true, voidedAt: true },
+  files: {
+    where: { voidedAt: null },
+    orderBy: { id: 'asc' },
+    select: { id: true, fileName: true, mime: true },
   },
   reviewedAt: true,
   reviewedById: true,
@@ -417,7 +420,10 @@ export class LabOrdersService {
     return this.get(actor.clinicId, id);
   }
 
-  /** Resultado: un PDF o foto (queda como adjunto "Análisis" de la atención) y/o valores escritos */
+  /**
+   * Resultado: un PDF o foto por llamada (queda como adjunto "Análisis" de la atención) y/o valores
+   * escritos. Cada archivo se suma a los anteriores: la pantalla sube varios, uno tras otro.
+   */
   async result(
     actor: AuthUser,
     id: number,
@@ -438,19 +444,35 @@ export class LabOrdersService {
         'Sube el archivo del resultado o escribe los valores',
       );
     const names = order.items.map((i) => i.name).join(', ');
-    const attachment = file?.buffer?.length
-      ? await this.attachments.upload(
-          actor,
-          order.petId,
-          {
-            kind: 'LAB',
-            title: `Resultado ${labCode(order.number)}: ${names}`.slice(0, 150),
-            visitId: order.visitId,
-          },
-          file,
-          ip,
-        )
-      : null;
+    let attachment: { id: number } | null = null;
+    if (file?.buffer?.length) {
+      const [live, all] = await Promise.all([
+        this.prisma.attachment.count({
+          where: { labOrderId: id, voidedAt: null },
+        }),
+        this.prisma.attachment.count({ where: { labOrderId: id } }),
+      ]);
+      if (live >= MAX_LAB_FILES)
+        throw new BadRequestException(
+          `Este examen ya tiene ${MAX_LAB_FILES} archivos: es el máximo`,
+        );
+      // El primero se llama como siempre; los siguientes llevan su número: (2), (3)…
+      const code = all
+        ? `${labCode(order.number)} (${all + 1})`
+        : labCode(order.number);
+      attachment = await this.attachments.upload(
+        actor,
+        order.petId,
+        {
+          kind: 'LAB',
+          title: `Resultado ${code}: ${names}`.slice(0, 150),
+          visitId: order.visitId,
+        },
+        file,
+        ip,
+        id,
+      );
+    }
     await this.prisma.labOrder.update({
       where: { id },
       data: {
@@ -682,14 +704,7 @@ export class LabOrdersService {
         resultAt: r.resultAt,
         resultBy: name(r.resultById),
         resultText: r.resultText,
-        attachment:
-          r.attachment && !r.attachment.voidedAt
-            ? {
-                id: r.attachment.id,
-                fileName: r.attachment.fileName,
-                mime: r.attachment.mime,
-              }
-            : null,
+        files: r.files,
         reviewedAt: r.reviewedAt,
         reviewedBy: name(r.reviewedById),
         interpretation: r.interpretation,

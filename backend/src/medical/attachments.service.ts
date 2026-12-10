@@ -122,6 +122,8 @@ export class AttachmentsService {
     dto: UploadAttachmentDto,
     file: UploadedAttachment | undefined,
     ip?: string,
+    /** Solo desde Exámenes: el archivo queda como parte del resultado del pedido */
+    labOrderId?: number,
   ): Promise<AttachmentView> {
     if (!file?.buffer?.length)
       throw new BadRequestException('Elige el archivo');
@@ -145,6 +147,7 @@ export class AttachmentsService {
         clinicId: actor.clinicId,
         petId,
         visitId: dto.visitId ?? null,
+        labOrderId: labOrderId ?? null,
         kind: dto.kind,
         title: dto.title,
         // Multer entrega el nombre en latin1: se recupera el UTF-8 (tildes, ñ)

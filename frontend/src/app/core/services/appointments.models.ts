@@ -63,6 +63,8 @@ export interface AppointmentInput {
   transportAddress?: string | null;
   transportPrice?: number | null;
   allowOverlap?: boolean;
+  /** Agendada desde la próxima cita recomendada de esa atención */
+  fromVisitId?: number;
 }
 
 // ── Horas en Lima (Perú no tiene horario de verano: siempre UTC-5) ──

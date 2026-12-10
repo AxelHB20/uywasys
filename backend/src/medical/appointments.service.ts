@@ -197,6 +197,16 @@ export class AppointmentsService {
     if (startsAt.getTime() < Date.now() - 15 * 60_000)
       throw new BadRequestException('La cita no puede quedar en el pasado');
     await this.checkVet(actor.clinicId, dto.vetId ?? null);
+    if (dto.fromVisitId) {
+      const from = await this.prisma.visit.findFirst({
+        where: { id: dto.fromVisitId, clinicId: actor.clinicId },
+        select: { petId: true },
+      });
+      if (!from || from.petId !== dto.petId)
+        throw new BadRequestException(
+          'La atención de origen no corresponde a esta mascota',
+        );
+    }
     await this.checkOverlap(actor.clinicId, {
       petId: dto.petId,
       petName: pet.name,
@@ -218,12 +228,14 @@ export class AppointmentsService {
         reason: dto.reason ?? null,
         notes: dto.notes ?? null,
         ...transportFields(dto),
+        fromVisitId: dto.fromVisitId ?? null,
         createdById: actor.id,
       },
       select: SELECT,
     });
     await this.log(actor, 'appointment.create', row.id, ip, {
       petId: dto.petId,
+      ...(dto.fromVisitId ? { desdeAtencion: dto.fromVisitId } : {}),
       startsAt: row.startsAt,
       vetId: row.vet?.id ?? null,
     });

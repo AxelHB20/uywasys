@@ -135,6 +135,15 @@ export class UpdateVisitDto {
   @IsOptional()
   @IsBoolean()
   diagnosisDefinitive?: boolean;
+
+  /** Próxima cita que recomienda el veterinario (AAAA-MM-DD); null la quita */
+  @Transform(emptyToNull)
+  @ValidateIf((_, v) => v !== null && v !== undefined)
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, {
+    message: 'La fecha de la próxima cita no es válida',
+  })
+  nextVisitOn?: string | null;
 }
 
 export class CancelVisitDto {

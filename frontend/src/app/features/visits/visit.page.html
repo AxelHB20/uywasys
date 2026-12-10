@@ -603,6 +603,86 @@
               ></textarea>
             </fieldset>
 
+            @if (isConsultation()) {
+              @if (editable() && !triageOnly()) {
+                <!-- Próxima cita: el veterinario solo la recomienda; la reserva la hace recepción -->
+                <fieldset class="space-y-2" data-next-visit>
+                  <legend class="text-sm font-semibold text-slate-800">
+                    Próxima cita <span class="font-normal text-slate-500">(opcional)</span>
+                  </legend>
+                  <div class="flex flex-wrap items-center gap-2">
+                    @for (s of shortcutDays(); track s.label) {
+                      <button
+                        type="button"
+                        class="h-11 rounded-full px-4 text-sm font-semibold transition-colors"
+                        [class]="
+                          s.on
+                            ? 'bg-anil-600 text-white'
+                            : 'bg-white text-anil-700 ring-1 ring-anil-200 hover:bg-anil-50'
+                        "
+                        [attr.aria-pressed]="s.on"
+                        (click)="setNextVisit(s.day)"
+                      >
+                        {{ s.label }}
+                      </button>
+                    }
+                    <div class="flex min-w-0 basis-full items-center gap-1 sm:basis-auto">
+                      <label for="v-next" class="sr-only">Fecha de la próxima cita</label>
+                      <input
+                        id="v-next"
+                        type="date"
+                        formControlName="nextVisitOn"
+                        [min]="nextVisitMin"
+                        [max]="nextVisitMax"
+                        class="field-input h-11 w-full sm:w-44"
+                        [attr.aria-invalid]="nextVisitErrorText() ? true : null"
+                        aria-describedby="v-next-help"
+                      />
+                      @if (nextVisit()) {
+                        <button
+                          type="button"
+                          class="grid size-11 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                          aria-label="Quitar la próxima cita"
+                          (click)="setNextVisit('')"
+                        >
+                          <app-icon name="x" class="size-4" />
+                        </button>
+                      }
+                    </div>
+                  </div>
+                  <div id="v-next-help" class="text-sm">
+                    @if (nextVisitErrorText(); as e) {
+                      <p class="field-error" role="alert">{{ e }}</p>
+                    } @else if (nextVisitPreview(); as t) {
+                      <p class="text-slate-700">El dueño leerá: «{{ t }}»</p>
+                    } @else {
+                      <p class="text-slate-500">
+                        Toca 7 días, 15 días o 1 mes, o elige otra fecha. Sale en la receta impresa
+                        y en las indicaciones para el dueño.
+                      </p>
+                    }
+                  </div>
+                  @if (closedDayWarning(); as w) {
+                    <p
+                      class="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200"
+                      role="status"
+                    >
+                      <app-icon name="alert" class="mt-0.5 size-4 shrink-0 text-amber-700" />
+                      {{ w }}
+                    </p>
+                  }
+                </fieldset>
+              } @else if (v.nextVisitOn) {
+                <p class="flex items-center gap-2 text-sm text-slate-700" data-next-visit>
+                  <app-icon name="calendar" class="size-4 shrink-0 text-anil-700" />
+                  <span
+                    ><span class="font-semibold text-slate-900">Próxima cita recomendada:</span>
+                    {{ nextVisitLong() }}</span
+                  >
+                </p>
+              }
+            }
+
             @if (editable() && blanks().total) {
               <!-- Plantilla: quedan "___" sin llenar (no bloquea; se recuerda también al cerrar) -->
               <div
@@ -1349,6 +1429,36 @@
                 >
                   <app-icon name="plus" class="size-4" /> Agregar
                 </button>
+              }
+            </div>
+          }
+          @if (isConsultation() && v.nextVisitOn) {
+            <!-- La recomendación del médico; recepción la reserva si el dueño quiere -->
+            <div
+              class="mt-4 rounded-xl bg-anil-50/60 p-3 ring-1 ring-anil-100"
+              data-next-visit-summary
+            >
+              <p class="flex items-start gap-2 text-sm">
+                <app-icon name="calendar" class="mt-0.5 size-4 shrink-0 text-anil-700" />
+                <span class="min-w-0">
+                  <span class="block font-semibold text-slate-900"
+                    >Próxima cita: {{ nextVisitLong() }}</span
+                  >
+                  @if (v.nextAppointment; as appt) {
+                    <span class="block font-medium text-emerald-800"
+                      >Reservada: {{ appt.startsAt | fecha: 'datetime' }}</span
+                    >
+                  } @else {
+                    <span class="block text-slate-600"
+                      >Recomendación del médico · el dueño aún no la reserva</span
+                    >
+                  }
+                </span>
+              </p>
+              @if (!v.nextAppointment && canEdit() && bookingQuery(); as q) {
+                <a routerLink="/citas" [queryParams]="q" class="btn btn-primary mt-3 w-full">
+                  <app-icon name="plus" class="size-4" /> Agendar cita
+                </a>
               }
             </div>
           }

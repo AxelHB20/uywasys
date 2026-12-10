@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { SessionService } from '../../core/auth/session.service';
 import { EstimatePrint } from '../../core/services/estimates.models';
 import { tick } from '../../shared/testing';
-import { EstimatePage } from './estimate.page';
+import { EstimatePage, estimatePageRule } from './estimate.page';
 
 const accepted: EstimatePrint = {
   id: 7,
@@ -108,5 +108,140 @@ describe('EstimatePage (cargar un presupuesto aceptado)', () => {
     const req = http.expectOne('/api/estimates/7/convert');
     expect(req.request.body).toMatchObject({ visitId: 40 });
     req.flush({ ...accepted, status: 'CONVERTED', visitId: 40 });
+  });
+});
+
+describe('EstimatePage (documento)', () => {
+  let http: HttpTestingController;
+  const item = (id: number, discount: number) => ({
+    id,
+    careServiceId: 1,
+    productId: null,
+    presentationId: null,
+    description: `Ítem ${id}`,
+    quantity: 1,
+    unitPrice: 100,
+    discount,
+    total: 100 - discount,
+    igvAffectation: 'TAXED' as const,
+    controlled: false,
+  });
+
+  async function render(items: ReturnType<typeof item>[]) {
+    TestBed.configureTestingModule({
+      imports: [EstimatePage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SessionService).user.set({
+      id: 9,
+      fullName: 'Carmen',
+      email: 'c@uywa.pe',
+      role: 'RECEPTION',
+      mustChangePassword: false,
+    } as never);
+    const fixture = TestBed.createComponent(EstimatePage);
+    fixture.componentRef.setInput('id', '7');
+    fixture.detectChanges();
+    http.expectOne('/api/estimates/7').flush({ ...accepted, status: 'PENDING', items });
+    await tick();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  afterEach(() => http.verify());
+
+  it('la columna «Dscto.» solo aparece si algún ítem tiene descuento', async () => {
+    const plain = await render([item(1, 0), item(2, 0)]);
+    const headers = [...plain.querySelectorAll('thead th')].map((t) => t.textContent?.trim());
+    expect(headers).not.toContain('Dscto.');
+    expect(plain.querySelector('tbody tr')!.children).toHaveLength(headers.length);
+  });
+
+  it('con descuento la columna se muestra', async () => {
+    const el = await render([item(1, 0), item(2, 10)]);
+    const headers = [...el.querySelectorAll('thead th')].map((t) => t.textContent?.trim());
+    expect(headers).toContain('Dscto.');
+    expect(el.querySelector('tbody tr')!.children).toHaveLength(headers.length);
+  });
+
+  it('en celular, primero la decisión: «No aceptó» y «Aceptó» van antes que WhatsApp e Imprimir', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [EstimatePage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SessionService).user.set({
+      id: 9,
+      fullName: 'Carmen',
+      email: 'c@uywa.pe',
+      role: 'ADMIN',
+      mustChangePassword: false,
+    } as never);
+    const fixture = TestBed.createComponent(EstimatePage);
+    fixture.componentRef.setInput('id', '7');
+    fixture.detectChanges();
+    http
+      .expectOne('/api/estimates/7')
+      .flush({ ...accepted, status: 'PENDING', items: [item(1, 0)] });
+    await tick();
+    fixture.detectChanges();
+    const actions = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-estimate-actions]',
+    )!;
+    const orderOf = (text: string) =>
+      [...actions.children]
+        .find((c) => c.textContent?.includes(text))!
+        .className.match(/\border-(\d)\b/)![1];
+    expect(orderOf('Aceptó')).toBe('1');
+    expect(orderOf('No aceptó')).toBe('1');
+    expect(orderOf('WhatsApp')).toBe('2');
+    expect(orderOf('Imprimir')).toBe('3');
+  });
+
+  it('firma del dueño: el documento registrado sale impreso; si no hay, queda para llenar', async () => {
+    const withDoc = await render([item(1, 0)]);
+    const blank = withDoc.querySelector('[data-owner-sign]')!.textContent!;
+    expect(blank).toContain('DNI: ________________');
+    expect(blank).toContain('Fecha: ____/____/______');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [EstimatePage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(EstimatePage);
+    fixture.componentRef.setInput('id', '7');
+    fixture.detectChanges();
+    http.expectOne('/api/estimates/7').flush({
+      ...accepted,
+      status: 'PENDING',
+      items: [item(1, 0)],
+      client: { ...accepted.client, docType: 'DNI', docNumber: '44993253' },
+    });
+    await tick();
+    fixture.detectChanges();
+    const sign = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-owner-sign]',
+    )!.textContent!;
+    expect(sign).toContain('DNI 44993253');
+    expect(sign).not.toContain('DNI: ____');
+  });
+});
+
+describe('estimatePageRule (impresión)', () => {
+  it('pone el código y «Hoja X de Y» al pie, y la continuación desde la hoja 2', () => {
+    const rule = estimatePageRule(accepted);
+    expect(rule).toContain('size: A4 portrait');
+    expect(rule).toContain('"PR-00007 · Hoja " counter(page) " de " counter(pages)');
+    expect(rule).toContain('"PR-00007 · Castración canina · Toby · continuación"');
+    expect(rule).toContain('@page :first { @top-left { content: none; } }');
+  });
+
+  it('las comillas del título no rompen la regla', () => {
+    expect(estimatePageRule({ ...accepted, title: 'Cirugía "urgente"' })).toContain(
+      'Cirugía  urgente ',
+    );
   });
 });

@@ -175,7 +175,10 @@ describe('AgendaPage (citas)', () => {
       .find((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0)!;
     page.setDay(sunday);
     fixture.detectChanges();
-    http.match((r) => r.url === '/api/appointments').forEach((r) => r.flush([]));
+    http
+      .match((r) => r.url === '/api/appointments')
+      .filter((r) => !r.cancelled)
+      .forEach((r) => r.flush([]));
     await tick();
     fixture.detectChanges();
     expect(el.textContent).toContain('Cerrado este día');
@@ -266,5 +269,67 @@ describe('AgendaPage (citas)', () => {
     page.setTab('ALL');
     page.newAppointment();
     expect(page.draft()).toMatchObject({ day: mon, vetId: null, time: '08:00' });
+  });
+  it('desde la próxima cita recomendada: abre la cita nueva con la mascota, el médico y la fecha, unida a la atención', async () => {
+    TestBed.configureTestingModule({
+      imports: [AgendaPage],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SessionService).user.set({
+      id: 1,
+      fullName: 'Ana',
+      email: 'ana@uywa.pe',
+      role: 'RECEPTION',
+      mustChangePassword: false,
+      clinic: { id: 1, name: 'Vet Sol', logoUrl: null },
+    } as never);
+    const day = addDays(limaToday(), 7);
+    const fixture = TestBed.createComponent(AgendaPage);
+    for (const [key, value] of Object.entries({
+      nueva: '1',
+      fecha: day,
+      petId: '3',
+      mascota: 'Toby',
+      cliente: 'Rosa Quispe',
+      motivo: 'Control',
+      medico: '2',
+      desde: '5',
+    }))
+      fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+    http
+      .expectOne('/api/appointments/staff')
+      .flush([{ id: 2, fullName: 'Dra. Lucía', role: 'VET' }]);
+    http.expectOne('/api/clinic/hours').flush([]);
+    http
+      .match((r) => r.url === '/api/appointments')
+      .filter((r) => !r.cancelled)
+      .forEach((r) => r.flush([]));
+    await tick();
+    fixture.detectChanges();
+    // Datos de la mascota para la movilidad (no importan aquí)
+    for (let round = 0; round < 3; round++) {
+      http
+        .match((r) => r.url.startsWith('/api/pets/'))
+        .forEach((r) => r.flush({ pet: { client: { id: 7, address: null, district: null } } }));
+      http.match((r) => r.url.includes('transport')).forEach((r) => r.flush({ price: null }));
+      await tick();
+    }
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(
+      el.querySelector<HTMLSelectElement>('#appt-vet')!.selectedOptions[0].textContent,
+    ).toContain('Dra. Lucía');
+    el.querySelector<HTMLFormElement>('#appointment-form')!.dispatchEvent(new Event('submit'));
+    await tick();
+    const post = http.expectOne({ method: 'POST', url: '/api/appointments' });
+    expect(post.request.body).toMatchObject({
+      petId: 3,
+      vetId: 2,
+      reason: 'Control',
+      fromVisitId: 5,
+    });
+    expect(post.request.body.startsAt.slice(0, 10)).toBe(day);
   });
 });

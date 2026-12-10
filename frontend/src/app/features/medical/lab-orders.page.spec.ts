@@ -37,7 +37,7 @@ const order = (id: number, extra: Partial<LabOrder> = {}): LabOrder => ({
   resultAt: null,
   resultBy: null,
   resultText: null,
-  attachment: null,
+  files: [],
   reviewedAt: null,
   reviewedBy: null,
   interpretation: null,

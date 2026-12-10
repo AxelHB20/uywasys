@@ -101,6 +101,10 @@ export class EstimatePage {
     FRONT_DESK_ROLES.includes(this.session.role() ?? 'CASHIER'),
   );
   /** Subtotal antes de descuentos, descuentos y parte exonerada/inafecta (si la hay) */
+  /** La columna «Dscto.» solo aparece si algún ítem tiene descuento */
+  protected readonly hasDiscount = computed(
+    () => this.estimate()?.items.some((i) => i.discount > 0) ?? false,
+  );
   protected readonly amounts = computed(() => {
     const e = this.estimate();
     if (!e) return { gross: 0, discount: 0, exempt: 0 };
@@ -170,7 +174,10 @@ export class EstimatePage {
     if (!element || !e || this.downloading()) return;
     this.downloading.set(true);
     try {
-      await downloadPdf(element, e.code);
+      await downloadPdf(element, e.code, {
+        footer: e.code,
+        continuation: `${e.code} · ${e.title} · ${e.pet.name} · continuación`,
+      });
     } catch {
       this.toast.error('No se pudo generar el PDF. Usa Imprimir y elige "Guardar como PDF".');
     } finally {
@@ -264,7 +271,7 @@ export class EstimatePage {
 
   protected print(): void {
     const style = this.document.createElement('style');
-    style.textContent = '@page { size: A4 portrait; margin: 12mm; }';
+    style.textContent = estimatePageRule(this.estimate());
     this.document.head.appendChild(style);
     window.print();
     style.remove();
@@ -286,4 +293,22 @@ export class EstimatePage {
   protected calendar(day: string): string {
     return formatDate(day, 'calendar');
   }
+}
+
+/**
+ * Hoja A4 al imprimir: al pie «PR-00003 · Hoja 1 de 2» y, desde la hoja 2, arriba
+ * «PR-00003 · Cirugía · Chispa · continuación» (Chrome y Edge los dibujan en el margen).
+ */
+export function estimatePageRule(e: EstimatePrint | null | undefined): string {
+  const base = '@page { size: A4 portrait; margin: 12mm 12mm 14mm; }';
+  if (!e) return base;
+  const text = (v: string) => `"${v.replace(/["\\\n]/g, ' ')}"`;
+  const font = 'font-size: 8pt; color: #475569; font-family: system-ui, sans-serif;';
+  return [
+    '@page { size: A4 portrait; margin: 12mm 12mm 14mm;',
+    `  @bottom-right { content: ${text(`${e.code} · Hoja `)} counter(page) " de " counter(pages); ${font} }`,
+    `  @top-left { content: ${text(`${e.code} · ${e.title} · ${e.pet.name} · continuación`)}; ${font} }`,
+    '}',
+    '@page :first { @top-left { content: none; } }',
+  ].join('\n');
 }

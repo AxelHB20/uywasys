@@ -8,6 +8,8 @@ import { Charge, VisitDetail } from '../../core/services/visits.models';
 import { stubDialog, tick } from '../../shared/testing';
 import { toProductOptions } from '../../shared/catalog/catalog-options';
 import { AUTOSAVE_MS, VisitPage } from './visit.page';
+import { limaToday } from '../../shared/utils/dates';
+import { addDaysTo, isoWeekday, weekdayDate } from '../../shared/utils/next-visit';
 
 const bath: Charge = {
   id: 1,
@@ -803,5 +805,110 @@ describe('VisitPage (atención)', () => {
     expect(el.querySelector('#v-dx')!.getAttribute('list')).toBe('v-dx-list');
     const charges = el.querySelector('[aria-labelledby="charges-title"]')!;
     expect(charges.textContent!.match(/Por cobrar/g)).toHaveLength(1);
+  });
+  describe('próxima cita recomendada', () => {
+    const today = limaToday();
+    const inDays = (n: number) => addDaysTo(today, n);
+    const field = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-next-visit]');
+    const summary = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-next-visit-summary]');
+    const setDate = (el: HTMLElement, value: string) => {
+      const input = el.querySelector<HTMLInputElement>('#v-next')!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    it('el médico toca «7 días»: ve lo que leerá el dueño y se guarda sola', async () => {
+      const fixture = render(visit({ charges: [], total: 0 }));
+      const el: HTMLElement = fixture.nativeElement;
+      const seven = [...field(el)!.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('7 días'),
+      )!;
+      expect(seven.getAttribute('aria-pressed')).toBe('false');
+      seven.click();
+      fixture.detectChanges();
+      expect(seven.getAttribute('aria-pressed')).toBe('true');
+      expect(el.querySelector<HTMLInputElement>('#v-next')!.value).toBe(inDays(7));
+      expect(field(el)!.textContent).toContain(
+        `El dueño leerá: «Toby debe volver el ${weekdayDate(inDays(7))} (en 7 días). Para reservar, acércate a recepción.»`,
+      );
+      await wait(AUTOSAVE_MS + 50);
+      const save = http.expectOne({ method: 'PATCH', url: '/api/visits/5' });
+      expect(save.request.body.nextVisitOn).toBe(inDays(7));
+      save.flush(visit({ charges: [], total: 0, nextVisitOn: inDays(7) }));
+      fixture.detectChanges();
+      // La quita con la X
+      field(el)!.querySelector<HTMLButtonElement>('[aria-label="Quitar la próxima cita"]')!.click();
+      fixture.detectChanges();
+      await wait(AUTOSAVE_MS + 50);
+      const cleared = http.expectOne({ method: 'PATCH', url: '/api/visits/5' });
+      expect(cleared.request.body.nextVisitOn).toBeNull();
+      cleared.flush(visit({ charges: [], total: 0, nextVisitOn: null }));
+    });
+
+    it('una fecha pasada no se guarda; un día que la clínica no atiende solo avisa', async () => {
+      const fixture = render(
+        visit({ charges: [], total: 0, clinic: { phone: '987000111', closedDays: [7] } }),
+      );
+      const el: HTMLElement = fixture.nativeElement;
+      setDate(el, today);
+      fixture.detectChanges();
+      expect(field(el)!.querySelector('[role="alert"]')!.textContent).toContain(
+        'Esa fecha ya pasó: elige una desde mañana.',
+      );
+      await wait(AUTOSAVE_MS + 50);
+      http.expectNone({ method: 'PATCH', url: '/api/visits/5' });
+
+      let sunday = inDays(1);
+      while (isoWeekday(sunday) !== 7) sunday = addDaysTo(sunday, 1);
+      setDate(el, sunday);
+      fixture.detectChanges();
+      expect(field(el)!.querySelector('[role="status"]')!.textContent).toContain(
+        'ese día la clínica no atiende',
+      );
+      await wait(AUTOSAVE_MS + 50);
+      http
+        .expectOne({ method: 'PATCH', url: '/api/visits/5' })
+        .flush(visit({ charges: [], total: 0, nextVisitOn: sunday }));
+    });
+
+    it('recepción no la cambia: la ve y la agenda con los datos ya puestos', () => {
+      const fixture = render(
+        visit({ charges: [], total: 0, nextVisitOn: inDays(7), nextAppointment: null }),
+        'RECEPTION',
+      );
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('#v-next')).toBeNull();
+      expect(field(el)!.textContent).toContain('Próxima cita recomendada:');
+      const box = summary(el)!;
+      expect(box.textContent).toContain('el dueño aún no la reserva');
+      const link = box.querySelector<HTMLAnchorElement>('a')!;
+      expect(link.textContent).toContain('Agendar cita');
+      const href = decodeURIComponent(link.getAttribute('href')!);
+      expect(href).toContain('/citas?nueva=1');
+      expect(href).toContain(`fecha=${inDays(7)}`);
+      expect(href).toContain('petId=3');
+      expect(href).toContain('desde=5');
+    });
+
+    it('ya reservada: muestra la cita y no ofrece agendar otra', () => {
+      const fixture = render(
+        visit({
+          charges: [],
+          total: 0,
+          nextVisitOn: inDays(7),
+          nextAppointment: { id: 9, startsAt: `${inDays(7)}T15:30:00.000Z`, status: 'SCHEDULED' },
+        }),
+        'RECEPTION',
+      );
+      const box = summary(fixture.nativeElement)!;
+      expect(box.textContent).toContain('Reservada:');
+      expect(box.querySelector('a')).toBeNull();
+    });
+
+    it('sin recomendación no aparece en el resumen ni cambia nada', () => {
+      const fixture = render(visit({ charges: [], total: 0 }), 'RECEPTION');
+      expect(summary(fixture.nativeElement)).toBeNull();
+      expect(field(fixture.nativeElement)).toBeNull();
+    });
   });
 });

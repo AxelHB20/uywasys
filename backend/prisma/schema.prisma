@@ -692,6 +692,8 @@ model Visit {
   temperatureC        Decimal?    @map("temperature_c") @db.Decimal(4, 1)
   /// En consulta: el Plan (P) del SOAP. En grooming: notas del servicio
   notes               String?     @db.Text
+  /// Consulta: fecha que el veterinario recomienda para volver (no reserva nada; la cita la agenda recepción)
+  nextVisitOn         DateTime?   @map("next_visit_on") @db.Date
   // ── Consulta SOAP (Fase 5) ──
   /// S: lo que cuenta el dueño (anamnesis)
   anamnesis           String?     @db.Text
@@ -723,6 +725,8 @@ model Visit {
   closedBy      User?            @relation("VisitClosedBy", fields: [closedById], references: [id])
   charges       Charge[]
   addenda       VisitAddendum[]
+  /// Citas que recepción agendó desde la próxima cita recomendada de esta atención
+  followUps     Appointment[] @relation("AppointmentFromVisit")
   immunizations Immunization[]
   prescriptions Prescription[]
   estimates     Estimate[]
@@ -1301,6 +1305,8 @@ model Appointment {
   status       AppointmentStatus @default(SCHEDULED)
   queueEntryId Int?              @unique @map("queue_entry_id")
   cancelReason String?           @map("cancel_reason") @db.VarChar(200)
+  /// Se agendó desde la próxima cita recomendada de esta atención
+  fromVisitId  Int?              @map("from_visit_id")
   createdById  Int               @map("created_by_id")
   createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1311,9 +1317,11 @@ model Appointment {
   vet        User?       @relation("AppointmentVet", fields: [vetId], references: [id])
   createdBy  User        @relation("AppointmentCreatedBy", fields: [createdById], references: [id])
   queueEntry QueueEntry? @relation(fields: [queueEntryId], references: [id])
+  fromVisit  Visit?      @relation("AppointmentFromVisit", fields: [fromVisitId], references: [id], onDelete: SetNull)
 
   @@index([clinicId, startsAt])
   @@index([petId, startsAt])
+  @@index([fromVisitId])
   @@map("appointments")
 }
 
@@ -1415,7 +1423,10 @@ model Attachment {
   voidedAt    DateTime?      @map("voided_at") @db.Timestamptz(3)
   voidedById  Int?           @map("voided_by_id")
   voidReason  String?        @map("void_reason") @db.VarChar(200)
-  labOrders   LabOrder[]
+  /// Resultado de examen: un pedido puede tener varios archivos
+  labOrderId  Int?           @map("lab_order_id")
+  labOrders   LabOrder[]     @relation("LabOrderAttachment")
+  labOrder    LabOrder?      @relation("LabOrderFiles", fields: [labOrderId], references: [id])
 
   clinic    Clinic          @relation(fields: [clinicId], references: [id])
   pet       Pet             @relation(fields: [petId], references: [id])
@@ -1426,6 +1437,7 @@ model Attachment {
 
   @@index([petId, createdAt])
   @@index([visitId])
+  @@index([labOrderId])
   @@map("attachments")
 }
 
@@ -1872,6 +1884,7 @@ model LabOrder {
   resultById     Int?           @map("result_by_id")
   /// Valores o resumen escrito del resultado
   resultText     String?        @map("result_text")
+  /// Último archivo subido (se mantiene para poder volver a la versión anterior); los archivos están en files
   attachmentId   Int?           @map("attachment_id")
   reviewedAt     DateTime?      @map("reviewed_at") @db.Timestamptz(3)
   reviewedById   Int?           @map("reviewed_by_id")
@@ -1887,7 +1900,8 @@ model LabOrder {
   pet         Pet            @relation(fields: [petId], references: [id])
   client      Client         @relation(fields: [clientId], references: [id])
   requestedBy User           @relation("LabOrderRequestedBy", fields: [requestedById], references: [id])
-  attachment  Attachment?    @relation(fields: [attachmentId], references: [id])
+  attachment  Attachment?    @relation("LabOrderAttachment", fields: [attachmentId], references: [id])
+  files       Attachment[]   @relation("LabOrderFiles")
   items       LabOrderItem[]
 
   @@unique([clinicId, number])
