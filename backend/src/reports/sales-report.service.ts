@@ -201,6 +201,7 @@ const SERVICE_CATEGORY: Record<string, string> = {
   DEWORMING: 'Desparasitación',
   SURGERY: 'Cirugías',
   LAB: 'Laboratorio',
+  DIRECT_EXAM: 'Examen directo',
   GROOMING: 'Baño y grooming',
   HOSPITALIZATION: 'Hospitalización',
   OTHER: 'Otros servicios',

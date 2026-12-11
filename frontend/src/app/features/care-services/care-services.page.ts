@@ -73,6 +73,8 @@ const CATEGORY_WHERE: Record<CareServiceCategory, string> = {
   OTHER:
     'Aparece en la Atención, los Presupuestos y también en Caja para venderlo en mostrador (ej.: certificado, movilidad).',
   LAB: 'Se pide en Exámenes o en la Atención (queda la orden para el resultado); luego se cobra en Caja. No se agrega suelto en Caja.',
+  DIRECT_EXAM:
+    'Para quien viene sin consulta (con la orden de otro veterinario): se cobra solo en Caja → Venta de mostrador, sin mascota ni historia, y el resultado no queda en el sistema. En la consulta se usa Laboratorio.',
   GROOMING:
     'Aparece solo en Grooming, al ingresar la mascota al tablero (con precio por tamaño). No sale en la Atención ni en la Caja.',
   HOSPITALIZATION:
@@ -85,6 +87,7 @@ const CATEGORY_SHORT: Record<CareServiceCategory, string> = {
   SURGERY: 'Atención y Presupuestos',
   OTHER: 'Atención, Caja y Presupuestos',
   LAB: 'Exámenes y Atención',
+  DIRECT_EXAM: 'Solo Venta de mostrador',
   GROOMING: 'Solo en Grooming',
   HOSPITALIZATION: 'Alta de hospitalización',
 };
@@ -223,6 +226,30 @@ export class CareServicesPage {
   private readonly formValue = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
   });
+  /**
+   * El nombre no se repite entre servicios: si el examen directo se llama igual que uno que ya
+   * existe (el de Laboratorio), se sugiere «… (directo)» y se aplica con un clic.
+   */
+  protected readonly twinName = computed(() => {
+    const v = this.formValue();
+    const name = (v.name ?? '').trim();
+    if (v.category !== 'DIRECT_EXAM' || normalize(name).length < 2) return null;
+    const twin = this.all().find(
+      (s) => s.id !== this.editing()?.id && normalize(s.name) === normalize(name),
+    );
+    return twin
+      ? {
+          text: `«${twin.name}» ya está en ${SERVICE_CATEGORY_LABELS[twin.category]} (${money(twin.price)}). Para el mostrador usa otro nombre:`,
+          suggestion: `${name} (directo)`,
+        }
+      : null;
+  });
+
+  protected useName(name: string): void {
+    this.form.controls.name.setValue(name);
+    this.form.controls.name.markAsDirty();
+  }
+
   protected readonly supplyCost = computed(() => {
     const v = this.formValue();
     let total = 0;

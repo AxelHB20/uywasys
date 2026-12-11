@@ -28,6 +28,7 @@ export const SERVICE_CATEGORIES: CareServiceCategory[] = [
   'DEWORMING',
   'SURGERY',
   'LAB',
+  'DIRECT_EXAM',
   'GROOMING',
   'HOSPITALIZATION',
   'OTHER',

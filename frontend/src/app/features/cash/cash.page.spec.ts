@@ -518,7 +518,35 @@ describe('CashPage (caja)', () => {
     expect(el.textContent).toContain(
       'Ecografía abdominal se registra en la atención de la mascota: así queda la orden para el resultado',
     );
+    expect(el.textContent).toContain(
+      'Si viene sin consulta, créalo como «Examen directo» en Servicios y precios.',
+    );
     vi.useRealTimers();
+  });
+
+  it('examen directo: se vende en mostrador, marcado, y sin el aviso de la atención', async () => {
+    const svc = (id: number, name: string, category: string) => ({
+      id,
+      name,
+      category,
+      price: 45,
+      active: true,
+      supplies: [],
+    });
+    const fixture = render(session, undefined, null, null, [
+      svc(1, 'Hemograma', 'LAB'),
+      svc(2, 'Hemograma', 'DIRECT_EXAM'),
+    ]);
+    const el: HTMLElement = fixture.nativeElement;
+    button(el, 'Venta de mostrador').click();
+    fixture.detectChanges();
+    type(el, '#sale-search', 'hemo');
+    fixture.detectChanges();
+    const options = [...el.querySelectorAll('#sale-options [role="option"]')].map((o) =>
+      o.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(options).toEqual(['HemogramaExamen directoS/ 45.00']);
+    expect(el.textContent).not.toContain('se registra en la atención');
   });
 
   it('venta de mostrador: Enter agrega el producto sin usar el mouse', async () => {

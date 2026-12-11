@@ -245,13 +245,24 @@ export const ROUTE_OPTIONS = [
   'Oftálmica',
 ];
 export const FREQUENCY_OPTIONS = [
+  'Cada 6 horas',
   'Cada 8 horas',
   'Cada 12 horas',
   'Cada 24 horas',
+  'Una vez por semana',
+  'Una vez al mes',
   'Dosis única',
   'Según necesidad',
 ];
-export const DURATION_OPTIONS = ['3 días', '5 días', '7 días', '10 días', '14 días', '1 mes'];
+export const DURATION_OPTIONS = [
+  '3 días',
+  '5 días',
+  '7 días',
+  '10 días',
+  '14 días',
+  '1 mes',
+  'Uso continuo',
+];
 
 /** Lo que hace falta entregar según la receta: dosis × tomas al día × días (null si no se puede saber) */
 export function suggestedUnits(
@@ -297,16 +308,5 @@ export function suggestedUnits(
   return { perDose, perDay, days, total: Math.ceil(perDose * perDay * days) };
 }
 
-/** "1 tableta · oral · cada 12 horas · 5 días" */
-export function posology(
-  item: Pick<PrescriptionItem, 'dose' | 'route' | 'frequency' | 'duration'>,
-): string {
-  return [
-    item.dose,
-    item.route?.toLocaleLowerCase('es'),
-    item.frequency.toLocaleLowerCase('es'),
-    item.duration,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
+/** La indicación completa de cada medicamento (ver rx.ts) */
+export { posology } from './rx';

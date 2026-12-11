@@ -405,6 +405,7 @@ export type CareServiceCategory =
   | 'DEWORMING'
   | 'SURGERY'
   | 'LAB'
+  | 'DIRECT_EXAM'
   | 'GROOMING'
   | 'HOSPITALIZATION'
   | 'OTHER';
@@ -415,6 +416,7 @@ export const SERVICE_CATEGORY_LABELS: Record<CareServiceCategory, string> = {
   DEWORMING: 'Desparasitación',
   SURGERY: 'Cirugías y procedimientos',
   LAB: 'Laboratorio',
+  DIRECT_EXAM: 'Examen directo',
   GROOMING: 'Baño y grooming',
   HOSPITALIZATION: 'Hospitalización',
   OTHER: 'Otros',

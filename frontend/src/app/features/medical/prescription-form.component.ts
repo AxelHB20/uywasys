@@ -20,6 +20,18 @@ import {
   ROUTE_OPTIONS,
 } from '../../core/services/medical.models';
 import { PrescriptionsService } from '../../core/services/prescriptions.service';
+import {
+  DEFAULT_DOSE_PLACEHOLDER,
+  DEFAULT_INSTRUCTIONS_PLACEHOLDER,
+  RxKindInfo,
+  dosesCountable,
+  joinRoute,
+  kindFromName,
+  normRx,
+  posology,
+  rxKindInfo,
+  splitRoute,
+} from '../../core/services/rx';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { ToastService } from '../../shared/ui/toast/toast.service';
 import { formatQty, money, unitLabel } from '../../shared/utils/stock';
@@ -37,6 +49,8 @@ interface DrugOption {
   controlled: boolean;
   /** Unidades base que trae (tableta = 1, caja de 100 = 100) */
   factor: number;
+  /** Unidad base del producto (TABLET, UNIT, ML…): ayuda a reconocer las tabletas */
+  unit: string;
 }
 
 type ItemGroup = FormGroup<{
@@ -46,6 +60,7 @@ type ItemGroup = FormGroup<{
   price: FormControl<number>;
   controlled: FormControl<boolean>;
   factor: FormControl<number>;
+  unit: FormControl<string>;
   drug: FormControl<string>;
   dose: FormControl<string>;
   route: FormControl<string>;
@@ -75,6 +90,34 @@ const text = (max: number, required = false) =>
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="space-y-4">
+      @if (petName()) {
+        <div
+          class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3.5 py-2.5 text-sm ring-1"
+          [class]="
+            allergies()
+              ? 'bg-amber-50 text-amber-900 ring-amber-300'
+              : 'bg-white text-slate-700 ring-slate-200'
+          "
+          data-rx-patient
+        >
+          <span class="font-semibold text-slate-900">{{ petName() }}</span>
+          @if (weightKg() !== null) {
+            <span class="tabular-nums"
+              >{{ weightText() }} kg
+              <span class="text-slate-600">{{
+                weightToday() ? '(pesado hoy)' : '(último peso)'
+              }}</span></span
+            >
+          } @else {
+            <span class="text-slate-600">Sin peso registrado</span>
+          }
+          @if (allergies(); as a) {
+            <span class="flex items-center gap-1.5 font-semibold">
+              <app-icon name="alert" class="size-4" /> Alergias: {{ a }}
+            </span>
+          }
+        </div>
+      }
       <!-- Recetas frecuentes: un clic llena los medicamentos -->
       @if (frequent().length) {
         <div>
@@ -216,7 +259,7 @@ const text = (max: number, required = false) =>
               </div>
 
               <div
-                class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.6fr)_minmax(0,0.9fr)]"
+                class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.3fr)_minmax(0,0.9fr)]"
               >
                 <div>
                   <label [for]="'rx-dose-' + i" class="field-label">
@@ -227,7 +270,7 @@ const text = (max: number, required = false) =>
                     formControlName="dose"
                     class="field-input"
                     maxlength="80"
-                    placeholder="1 tableta"
+                    [placeholder]="info(g)?.dosePlaceholder ?? defaultDose"
                     [attr.aria-invalid]="bad(g.controls.dose)"
                   />
                 </div>
@@ -271,13 +314,78 @@ const text = (max: number, required = false) =>
               @if (bad(g.controls.dose) || bad(g.controls.frequency) || bad(g.controls.duration)) {
                 <p class="field-error">Completa dosis, frecuencia y duración</p>
               }
+              @if (info(g); as k) {
+                @if (k.qty.length || k.sites.length) {
+                  <div class="mt-3 flex flex-wrap gap-x-6 gap-y-2" data-rx-chips>
+                    @if (k.qty.length) {
+                      <div
+                        class="flex flex-wrap items-center gap-1.5"
+                        role="group"
+                        [attr.aria-label]="'Cantidad sugerida de ' + g.controls.drug.value"
+                      >
+                        <span class="text-xs font-medium text-slate-600">Cantidad:</span>
+                        @for (c of k.qty; track c.value) {
+                          <button
+                            type="button"
+                            class="min-h-10 rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-anil-500"
+                            [class]="
+                              same(g.controls.dose.value, c.value)
+                                ? 'bg-anil-600 text-white'
+                                : 'bg-white text-anil-800 ring-1 ring-anil-200 hover:bg-anil-50'
+                            "
+                            [attr.aria-pressed]="same(g.controls.dose.value, c.value)"
+                            (click)="pickDose(g, c.value)"
+                          >
+                            {{ c.label }}
+                          </button>
+                        }
+                      </div>
+                    }
+                    @if (k.sites.length) {
+                      <div
+                        class="flex flex-wrap items-center gap-1.5"
+                        role="group"
+                        [attr.aria-label]="'Dónde aplicar ' + g.controls.drug.value"
+                      >
+                        <span class="text-xs font-medium text-slate-600">Dónde:</span>
+                        @for (c of k.sites; track c.value) {
+                          <button
+                            type="button"
+                            class="min-h-10 rounded-full px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-anil-500"
+                            [class]="
+                              sameSite(g, c.value)
+                                ? 'bg-anil-600 text-white'
+                                : 'bg-white text-anil-800 ring-1 ring-anil-200 hover:bg-anil-50'
+                            "
+                            [attr.aria-pressed]="sameSite(g, c.value)"
+                            (click)="pickSite(g, k, c.value)"
+                          >
+                            {{ c.label }}
+                          </button>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              }
+              @if (g.controls.dose.value.trim()) {
+                <div
+                  class="mt-3 rounded-xl bg-slate-50 px-3 py-2 ring-1 ring-slate-200"
+                  data-rx-preview
+                >
+                  <p class="text-xs font-medium text-slate-600">
+                    Así sale en la receta y en «Para el dueño»
+                  </p>
+                  <p class="text-sm text-slate-900">{{ preview(g) }}</p>
+                </div>
+              }
               <label [for]="'rx-ins-' + i" class="sr-only">Indicaciones</label>
               <input
                 [id]="'rx-ins-' + i"
                 formControlName="instructions"
                 class="field-input mt-3"
                 maxlength="300"
-                placeholder="Indicaciones: con comida, partir la tableta…"
+                [placeholder]="info(g)?.instructionsPlaceholder ?? defaultInstructions"
               />
 
               @if (g.controls.productId.value) {
@@ -357,6 +465,17 @@ const text = (max: number, required = false) =>
 
         <div>
           <label for="rx-notes" class="field-label">Indicaciones generales</label>
+          <div class="mt-1 mb-2 flex flex-wrap gap-1.5">
+            @for (n of quickNotes; track n) {
+              <button
+                type="button"
+                class="min-h-10 rounded-full bg-white px-3 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+                (click)="addNote(n)"
+              >
+                + {{ n }}
+              </button>
+            }
+          </div>
           <textarea
             id="rx-notes"
             formControlName="notes"
@@ -417,6 +536,12 @@ export class PrescriptionFormComponent {
   private readonly templates = inject(ClinicalTemplatesService);
 
   readonly visitId = input.required<number>();
+  /** Datos de la mascota a la vista mientras se receta */
+  readonly petName = input<string | null>(null);
+  readonly allergies = input<string | null>(null);
+  readonly weightKg = input<number | null>(null);
+  /** El peso es de hoy (si no, es el último registrado) */
+  readonly weightToday = input(false);
   readonly saved = output<PrescriptionPrint>();
   readonly cancelled = output<void>();
   /** Guardar recetas frecuentes: veterinario o administrador */
@@ -431,6 +556,9 @@ export class PrescriptionFormComponent {
   protected readonly routes = ROUTE_OPTIONS;
   protected readonly frequencies = FREQUENCY_OPTIONS;
   protected readonly durations = DURATION_OPTIONS;
+  protected readonly defaultDose = DEFAULT_DOSE_PLACEHOLDER;
+  protected readonly defaultInstructions = DEFAULT_INSTRUCTIONS_PLACEHOLDER;
+  protected readonly quickNotes = ['Evitar que se lama (collar isabelino)', 'Dar con comida'];
   protected readonly saving = signal(false);
 
   protected readonly items = new FormArray<ItemGroup>([]);
@@ -465,6 +593,7 @@ export class PrescriptionFormComponent {
                         stock: `stock ${formatQty(p.totalStock)} ${unitLabel(p.baseUnit, p.totalStock)}`,
                         controlled: p.controlled,
                         factor: pr.factor || 1,
+                        unit: p.baseUnit,
                       })),
                   )
                   .slice(0, 6),
@@ -540,6 +669,7 @@ export class PrescriptionFormComponent {
                 price: presentation.price as number,
                 controlled: product.controlled,
                 factor: presentation.factor || 1,
+                unit: product.baseUnit,
                 drug: product.name,
                 dispense: item.dispenseQuantity != null,
               })
@@ -548,7 +678,11 @@ export class PrescriptionFormComponent {
           if (item.dispenseQuantity != null) group.controls.quantity.markAsDirty();
           group.patchValue({
             dose: item.dose,
-            route: item.route ?? (fromStock ? 'Oral' : ''),
+            route:
+              item.route ??
+              rxKindInfo(`${item.drug} ${presentation?.name ?? ''}`, null, product?.baseUnit)
+                ?.route ??
+              (fromStock ? 'Oral' : ''),
             frequency: item.frequency,
             duration: item.duration,
             instructions: item.instructions ?? '',
@@ -609,18 +743,23 @@ export class PrescriptionFormComponent {
   }
 
   protected addProduct(o: DrugOption): void {
-    this.items.push(
-      this.row({
-        productId: o.productId,
-        presentationId: o.presentationId,
-        presentation: o.presentation,
-        price: o.price,
-        controlled: o.controlled,
-        factor: o.factor,
-        drug: o.drug,
-        dispense: true,
-      }),
-    );
+    const group = this.row({
+      productId: o.productId,
+      presentationId: o.presentationId,
+      presentation: o.presentation,
+      price: o.price,
+      controlled: o.controlled,
+      factor: o.factor,
+      unit: o.unit,
+      drug: o.drug,
+      dispense: true,
+    });
+    // Reconocido por su nombre (crema, gotas óticas, pipeta…): vía, cantidad y lugar ya puestos
+    const known = kindFromName(`${o.drug} ${o.presentation}`, o.unit);
+    const k = known ? rxKindInfo(`${o.drug} ${o.presentation}`, null, o.unit) : null;
+    if (k?.route) group.controls.route.setValue(joinRoute(k.route, k.presetSite ?? ''));
+    if (k?.preset) group.controls.dose.setValue(k.preset);
+    this.items.push(group);
     this.search.setValue('');
     this.focusDose();
   }
@@ -637,12 +776,59 @@ export class PrescriptionFormComponent {
   protected suggestion(g: ItemGroup): { total: number; packs: number; text: string } | null {
     const v = g.getRawValue();
     if (!v.productId) return null;
+    // Cremas, gotas, jarabes, pipetas: se vende el tubo o el frasco, no se calcula
+    if (!dosesCountable(this.info(g), v.dose)) return null;
     const s = suggestedUnits(v.dose, v.frequency, v.duration);
     if (!s) return null;
     const factor = v.factor || 1;
     const packs = Math.max(1, Math.ceil(s.total / factor));
     const perDay = s.days === 1 && s.perDay === 1 ? '' : ` × ${s.perDay} al día × ${s.days} días`;
     return { total: s.total, packs, text: `${s.perDose}${perDay} = ${s.total}` };
+  }
+
+  protected weightText(): string {
+    return new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 }).format(
+      this.weightKg() ?? 0,
+    );
+  }
+
+  /** Qué sugerir según el tipo (por el nombre del producto o por la vía elegida) */
+  protected info(g: ItemGroup): RxKindInfo | null {
+    const v = g.controls;
+    return rxKindInfo(`${v.drug.value} ${v.presentation.value}`, v.route.value, v.unit.value);
+  }
+
+  protected same(a: string, b: string): boolean {
+    return normRx(a) === normRx(b);
+  }
+
+  protected sameSite(g: ItemGroup, site: string): boolean {
+    return this.same(splitRoute(g.controls.route.value).site, site);
+  }
+
+  protected pickDose(g: ItemGroup, value: string): void {
+    g.controls.dose.setValue(value);
+    g.controls.dose.markAsDirty();
+  }
+
+  /** El lugar se guarda junto a la vía («Ótica · ambos oídos»); tocarlo otra vez lo quita */
+  protected pickSite(g: ItemGroup, k: RxKindInfo, site: string): void {
+    const { base } = splitRoute(g.controls.route.value);
+    const keep = this.sameSite(g, site) ? '' : site;
+    g.controls.route.setValue(joinRoute(base || k.route || '', keep));
+    g.controls.route.markAsDirty();
+  }
+
+  protected preview(g: ItemGroup): string {
+    const v = g.getRawValue();
+    return posology(v);
+  }
+
+  protected addNote(note: string): void {
+    const notes = this.form.controls.notes;
+    const current = notes.value.trim();
+    if (normRx(current).includes(normRx(note))) return;
+    notes.setValue(current ? `${current}\n${note}.` : `${note}.`);
   }
 
   protected bad(control: { invalid: boolean; touched: boolean }): boolean {
@@ -701,6 +887,7 @@ export class PrescriptionFormComponent {
     price?: number;
     controlled?: boolean;
     factor?: number;
+    unit?: string;
     drug: string;
     dispense: boolean;
   }): ItemGroup {
@@ -711,6 +898,7 @@ export class PrescriptionFormComponent {
       price: new FormControl(init.price ?? 0, { nonNullable: true }),
       controlled: new FormControl(init.controlled ?? false, { nonNullable: true }),
       factor: new FormControl(init.factor ?? 1, { nonNullable: true }),
+      unit: new FormControl(init.unit ?? '', { nonNullable: true }),
       drug: new FormControl(init.drug, {
         nonNullable: true,
         validators: [Validators.required, Validators.minLength(2), Validators.maxLength(150)],

@@ -879,6 +879,10 @@
               <div class="mt-4 rounded-2xl bg-slate-50/70 p-4 ring-1 ring-slate-200">
                 <app-prescription-form
                   [visitId]="v.id"
+                  [petName]="v.pet.name"
+                  [allergies]="v.pet.allergies"
+                  [weightKg]="v.weightKg ?? v.pet.weightKg"
+                  [weightToday]="v.weightKg !== null"
                   (saved)="onPrescription()"
                   (cancelled)="prescribing.set(false)"
                 />

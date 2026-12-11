@@ -38,7 +38,7 @@ describe('indicaciones para el dueño', () => {
       [
         'Diagnóstico: Gastroenteritis',
         'Tratamiento e indicaciones:\nDieta blanda 3 días.',
-        'Medicamentos:\n• Metronidazol 250 mg: 1 tableta, oral, cada 12 h, por 5 días. Con comida.',
+        'Medicamentos:\n• Metronidazol 250 mg: Dar 1 tableta por vía oral, cada 12 h, por 5 días. Con comida.',
         'Vacunas y desparasitaciones de hoy:\n• Séxtuple (próxima dosis: 18/11/2026)',
       ].join('\n\n'),
     );

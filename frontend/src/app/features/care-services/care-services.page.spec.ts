@@ -110,6 +110,34 @@ describe('CareServicesPage', () => {
     expect(el.querySelector('[aria-label^="Editar"]')).toBeNull();
   });
 
+  it('examen directo: dice dónde se vende y sugiere otro nombre si ya existe en Laboratorio', async () => {
+    const lab: CareService = { ...consult, id: 3, name: 'Hemograma', category: 'LAB', price: 40 };
+    const fixture = await render([castration, consult, lab]);
+    const el: HTMLElement = fixture.nativeElement;
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Nuevo servicio'))!
+      .click();
+    fixture.detectChanges();
+    const name = el.querySelector<HTMLInputElement>('#svc-name')!;
+    name.value = 'hemograma';
+    name.dispatchEvent(new Event('input'));
+    [...el.querySelectorAll('label')]
+      .find((l) => l.textContent?.trim() === 'Examen directo')!
+      .querySelector('input')!
+      .click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('se cobra solo en Caja → Venta de mostrador');
+    expect(el.textContent).toContain(
+      '«Hemograma» ya está en Laboratorio (S/ 40.00). Para el mostrador usa otro nombre:',
+    );
+    [...el.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Usar «hemograma (directo)»'))!
+      .click();
+    fixture.detectChanges();
+    expect(name.value).toBe('hemograma (directo)');
+    expect(el.textContent).not.toContain('ya está en Laboratorio');
+  });
+
   it('valida y crea un servicio con un insumo', async () => {
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;

@@ -1005,7 +1005,7 @@ export class SalesReportPage {
         ? 'scissors'
         : cat === 'VACCINATION' || cat === 'VACCINE'
           ? 'syringe'
-          : cat === 'LAB'
+          : cat === 'LAB' || cat === 'DIRECT_EXAM'
             ? 'flask'
             : this.topKind() === 'PRODUCT'
               ? 'package'

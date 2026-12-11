@@ -4,6 +4,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Receta profesional: la dosis en lenguaje del dueño (11 dic)
+- **Peso y alergias a la vista** al recetar: «Toby · 12,4 kg (pesado hoy) · Alergias: penicilina», en ámbar si tiene alergias.
+- **Cantidad y lugar con un toque, siempre editables:** la crema ya no sugiere «1 tableta». Según el producto (o la vía elegida) salen botones: Capa fina / Cantidad suficiente y Zona afectada; 1 · 2 · 4 gotas y Ambos oídos / Oído derecho / Oído izquierdo; colirio con los ojos; jarabe en ml; pipeta en la nuca; tabletas ½ · 1 · 2. Una crema o pipeta llega con todo puesto. Lo que el médico escribe a mano se respeta.
+- **La frase completa:** «Aplicar una capa fina en la zona afectada, cada 12 horas, por 7 días. Uso externo.», con vista previa antes de guardar. Es la misma en la receta impresa, «Para el dueño», el portal y la historia clínica. Las recetas antiguas con una vía que no se reconoce se ven como antes.
+- **Ya no calcula cantidades absurdas:** en gotas, cremas, jarabes y pipetas no sugiere «entregar 80 unidades»; solo en tabletas.
+- **Uso continuo** en Duración (sale «no suspender sin indicación del veterinario») y frecuencias nuevas: cada 6 horas, una vez por semana, una vez al mes.
+- Indicaciones rápidas: «Evitar que se lama (collar isabelino)» y «Dar con comida».
+- Sin cambios en la base de datos.
+
+### Examen directo en Venta de mostrador (11 dic)
+- **Nueva categoría «Examen directo»** en Servicios y precios: para quien llega con la orden de otro veterinario y solo quiere hacerse el examen. Se cobra en **Caja → Venta de mostrador** como cualquier servicio, sin mascota, atención ni historia clínica; el resultado se entrega fuera del sistema.
+- **No se confunde con Laboratorio:** en el buscador de caja sale con la etiqueta «Examen directo»; no aparece en la atención, presupuestos ni hospitalización (ahí sigue el de Laboratorio, que deja la orden para el resultado), y el servidor lo rechaza si se intenta. Si se busca un examen que solo existe en Laboratorio, el aviso de caja dice que se puede crear como «Examen directo».
+- **Mismo examen, otro nombre:** dos servicios no pueden llamarse igual. Si el examen directo se llama como uno de Laboratorio, el formulario lo avisa (con el precio de allá) y ofrece «Usar «Hemograma completo (directo)»» con un clic. Cada uno tiene su precio.
+- En el **reporte de ventas** aparece como «Examen directo», aparte de Laboratorio.
+- Base de datos: migración `20261211010000_examen_directo` (solo agrega el valor a la categoría).
+
 ### Presupuesto en varias hojas y firma (10 dic)
 - **PDF descargado sin cortes feos:** las hojas se cortan siempre entre filas o bloques, nunca a la mitad de un ítem; si una hoja empieza en medio de la tabla, se repiten los títulos de las columnas. Aplica a todos los PDF que descarga el sistema (boleta, factura, nota de venta, cierre de caja, presupuesto). Sin hojas vacías al final.
 - **Cada hoja dice de qué presupuesto es** (impreso y PDF): al pie «PR-00003 · Hoja 1 de 2» (y «Continúa en la hoja 2» en el PDF); desde la hoja 2, arriba «PR-00003 · Concepto · Mascota · continuación». En la impresión lo dibujan Chrome y Edge en el margen.

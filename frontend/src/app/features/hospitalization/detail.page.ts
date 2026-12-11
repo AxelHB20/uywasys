@@ -525,7 +525,9 @@ export class HospitalizationDetailPage {
   /** La estancia se elige al dar de alta y el grooming va por su tablero; los controlados, con receta */
   protected readonly billServices = computed(() =>
     toServiceOptions(
-      this.catalog().filter((x) => x.category !== 'GROOMING' && x.category !== 'HOSPITALIZATION'),
+      this.catalog().filter(
+        (x) => !['GROOMING', 'HOSPITALIZATION', 'DIRECT_EXAM'].includes(x.category),
+      ),
       this.billTerm(),
       4,
     ).filter((o) => !o.controlled),

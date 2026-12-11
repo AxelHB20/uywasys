@@ -233,6 +233,18 @@
           <app-icon name="info" class="mt-0.5 size-4 shrink-0 text-anil-600" />
           {{ where[cat] }}
         </p>
+        @if (twinName(); as twin) {
+          <p class="field-hint mt-1.5">
+            {{ twin.text }}
+            <button
+              type="button"
+              class="ml-1 font-semibold text-anil-700 underline underline-offset-2 hover:text-anil-900"
+              (click)="useName(twin.suggestion)"
+            >
+              Usar «{{ twin.suggestion }}»
+            </button>
+          </p>
+        }
       } @else {
         <p class="field-hint">La categoría decide en qué pantallas aparece el servicio.</p>
       }

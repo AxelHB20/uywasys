@@ -190,6 +190,7 @@ describe('Caja: sesiones, cobros, mostrador, egresos y arqueo (e2e)', () => {
       await prisma.productBatch.deleteMany({ where });
       await prisma.productPresentation.deleteMany({ where });
       await prisma.product.deleteMany({ where });
+      await prisma.visit.deleteMany({ where });
       await prisma.pet.deleteMany({ where });
       await prisma.client.deleteMany({ where });
       await prisma.auditLog.deleteMany({ where });
@@ -978,5 +979,57 @@ describe('Caja: sesiones, cobros, mostrador, egresos y arqueo (e2e)', () => {
       .set('Cookie', cookies.cashier)
       .expect(200);
     expect(limit.body).toEqual({ maxDiscountPercent: 10 });
+  });
+
+  it('examen directo: se vende en mostrador sin mascota, nunca en la atención ni en presupuestos', async () => {
+    const exam = (
+      await http()
+        .post('/api/care-services')
+        .set('Cookie', cookies.admin)
+        .send({ name: 'Hemograma', category: 'DIRECT_EXAM', price: 45 })
+        .expect(201)
+    ).body.id as number;
+    const sale = await http()
+      .post('/api/cash/counter-sales')
+      .set('Cookie', cookies.cashier)
+      .send({
+        requestKey: randomUUID(),
+        items: [{ careServiceId: exam, quantity: 1 }],
+        payments: [{ method: 'CASH', amount: 45, tendered: 50 }],
+      })
+      .expect(201);
+    expect(sale.body.receipt.totals.paid).toBe(45);
+
+    const clinicId = clinicIds[0];
+    const pet = (
+      await http()
+        .post(`/api/clients/${ids.client}/pets`)
+        .set('Cookie', cookies.reception)
+        .send({ name: 'Toby', species: 'DOG' })
+        .expect(201)
+    ).body.id as number;
+    const vet = await prisma.user.findFirstOrThrow({
+      where: { clinicId, role: 'VET' },
+    });
+    const visit = await prisma.visit.create({
+      data: { clinicId, petId: pet, clientId: ids.client, attendedById: vet.id },
+    });
+    const inVisit = await http()
+      .post('/api/charges')
+      .set('Cookie', cookies.vet)
+      .send({ visitId: visit.id, items: [{ careServiceId: exam, quantity: 1 }] })
+      .expect(400);
+    expect(inVisit.body.message).toContain('es un examen directo');
+    const estimate = await http()
+      .post('/api/estimates')
+      .set('Cookie', cookies.reception)
+      .send({
+        petId: pet,
+        title: 'Chequeo',
+        validDays: 7,
+        items: [{ careServiceId: exam, quantity: 1 }],
+      })
+      .expect(400);
+    expect(estimate.body.message).toContain('Venta de mostrador');
   });
 });

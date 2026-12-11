@@ -157,7 +157,7 @@ export class ChargesService {
       actor.clinicId,
       dto.items,
       ctx.size,
-      { allowInactive: prep.allowInactive },
+      { allowInactive: prep.allowInactive, directExam: ctx.visitId === null },
     );
     // El baño y el corte van por el tablero de grooming: ahí los atiende un groomer, se entrega la
     // mascota con su checklist y constancia. Cargarlos en una consulta o en mostrador se los salta.
@@ -641,7 +641,14 @@ export class ChargesService {
      * Presupuestos: lo cotizado se cobra aunque luego se haya desactivado el servicio o el
      * producto (desactivar solo impide usarlo en cobros nuevos).
      */
-    { allowInactive = false }: { allowInactive?: boolean } = {},
+    {
+      allowInactive = false,
+      directExam = false,
+    }: {
+      allowInactive?: boolean;
+      /** Examen directo: solo en la venta sin atención (mostrador o cuenta del cliente) */
+      directExam?: boolean;
+    } = {},
   ) {
     const onlyActive = allowInactive ? {} : { active: true };
     const serviceIds = items.flatMap((i) =>
@@ -717,6 +724,10 @@ export class ChargesService {
         const service = services.find((s) => s.id === item.careServiceId);
         if (!service)
           throw new NotFoundException('El servicio no existe o está inactivo');
+        if (service.category === 'DIRECT_EXAM' && !directExam)
+          throw new BadRequestException(
+            `«${service.name}» es un examen directo: solo se vende en Caja → Venta de mostrador. Para la consulta usa el examen de Laboratorio (queda la orden para el resultado)`,
+          );
         const sizePrice = size ? service.sizePrices?.[0]?.price : undefined;
         return {
           kind: 'SERVICE' as const,

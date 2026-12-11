@@ -584,9 +584,12 @@ export class VisitPage {
    */
   private readonly chargeable = computed(() =>
     this.visit()?.grooming
-      ? this.catalog()
+      ? this.catalog().filter((s) => s.category !== 'DIRECT_EXAM')
       : this.catalog().filter(
-          (s) => s.category !== 'GROOMING' && !ROUTED_CATEGORIES.includes(s.category),
+          (s) =>
+            s.category !== 'GROOMING' &&
+            s.category !== 'DIRECT_EXAM' &&
+            !ROUTED_CATEGORIES.includes(s.category),
         ),
   );
   protected readonly serviceOptions = computed<CatalogOption[]>(() =>

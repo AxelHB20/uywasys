@@ -782,6 +782,10 @@ export class HospitalizationService {
       });
       if (!service)
         throw new NotFoundException('El servicio no existe o está inactivo');
+      if (service.category === 'DIRECT_EXAM')
+        throw new BadRequestException(
+          `${service.name} es un examen directo: se vende en Caja → Venta de mostrador. En el internado usa el de Laboratorio`,
+        );
       if (
         service.category === 'GROOMING' ||
         service.category === 'HOSPITALIZATION'

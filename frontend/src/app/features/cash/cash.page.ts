@@ -568,15 +568,18 @@ export class CashPage {
   protected readonly itemSearch = new FormControl('', { nonNullable: true });
   private readonly itemTerm = toSignal(this.itemSearch.valueChanges, { initialValue: '' });
   /** En caja solo lo de mostrador: lo clínico se registra en la atención y llega a Por cobrar */
-  protected readonly serviceOptions = computed(() =>
-    toServiceOptions(
-      this.catalog().filter(
-        (s) => s.category !== 'GROOMING' && !CLINICAL_SERVICE_CATEGORIES.includes(s.category),
-      ),
-      this.itemTerm(),
-      4,
-    ),
-  );
+  protected readonly serviceOptions = computed(() => {
+    const sellable = this.catalog().filter(
+      (s) => s.category !== 'GROOMING' && !CLINICAL_SERVICE_CATEGORIES.includes(s.category),
+    );
+    const direct = new Set(sellable.filter((s) => s.category === 'DIRECT_EXAM').map((s) => s.id));
+    // El examen directo se distingue del de Laboratorio (que se pide en la atención)
+    return toServiceOptions(sellable, this.itemTerm(), 4).map((o) =>
+      o.careServiceId && direct.has(o.careServiceId)
+        ? { ...o, detail: o.detail ? `Examen directo · ${o.detail}` : 'Examen directo' }
+        : o,
+    );
+  });
   private readonly productResults = toSignal(
     this.itemSearch.valueChanges.pipe(
       map((q) => q.trim()),
@@ -604,6 +607,8 @@ export class CashPage {
   protected readonly clinicalHint = computed(() => {
     const term = this.itemTerm();
     if (normalizeText(term).length < 2) return null;
+    // Si ya sale como examen directo, se vende aquí: no hace falta explicar nada
+    if (this.serviceOptions().some((o) => o.detail.startsWith('Examen directo'))) return null;
     const q = normalizeText(term);
     const service = rankByTerm(
       this.catalog().filter(
@@ -622,7 +627,11 @@ export class CashPage {
           : service.category === 'VACCINATION'
             ? ': así queda en su carné y se programa el refuerzo'
             : ''
-      }. Luego aparece aquí para cobrarlo.`;
+      }. Luego aparece aquí para cobrarlo.${
+        service.category === 'LAB'
+          ? ' Si viene sin consulta, créalo como «Examen directo» en Servicios y precios.'
+          : ''
+      }`;
     const vaccine = this.productResults().find((p) => p.category === 'VACCINE');
     if (vaccine)
       return `${vaccine.name} es una vacuna: se registra en la atención (carné y lote). Luego aparece aquí para cobrarla.`;

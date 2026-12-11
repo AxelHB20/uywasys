@@ -459,6 +459,8 @@ enum CareServiceCategory {
   DEWORMING
   SURGERY
   LAB
+  /// Examen sin consulta (trae la orden de otro veterinario): solo Venta de mostrador, sin orden de resultado
+  DIRECT_EXAM
   GROOMING
   /// Día de hospitalización (se cobra al dar de alta)
   HOSPITALIZATION

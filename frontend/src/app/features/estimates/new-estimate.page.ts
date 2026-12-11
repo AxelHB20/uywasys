@@ -108,7 +108,7 @@ export class NewEstimatePage implements OnInit {
       ? []
       : [
           ...toServiceOptions(
-            this.catalog().filter((s) => s.category !== 'GROOMING'),
+            this.catalog().filter((s) => s.category !== 'GROOMING' && s.category !== 'DIRECT_EXAM'),
             this.term(),
           ),
           ...this.productOptions(),

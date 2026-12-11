@@ -1,3 +1,4 @@
+import { posology } from '../../core/services/rx';
 import { VisitDetail } from '../../core/services/visits.models';
 import { formatDate, limaToday } from '../../shared/utils/dates';
 import { howToBook, nextVisitSentence } from '../../shared/utils/next-visit';
@@ -15,15 +16,9 @@ export function ownerInstructions(v: VisitDetail): string {
     .filter((p) => !p.voidedAt)
     .flatMap((p) => p.items)
     .map((i) => {
-      const how = [
-        i.dose,
-        i.route?.toLowerCase(),
-        lower(i.frequency),
-        i.duration && `por ${i.duration}`,
-      ]
-        .filter(Boolean)
-        .join(', ');
-      return `• ${i.drug}: ${how}.${i.instructions ? ` ${i.instructions.trim()}` : ''}`;
+      const how = posology(i);
+      const dot = how.endsWith('.') ? '' : '.';
+      return `• ${i.drug}: ${how}${dot}${i.instructions ? ` ${i.instructions.trim()}` : ''}`;
     });
   if (meds.length) blocks.push(`Medicamentos:\n${meds.join('\n')}`);
 
@@ -46,8 +41,6 @@ export function ownerInstructions(v: VisitDetail): string {
 
   return blocks.join('\n\n');
 }
-
-const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
 /** Saludo y despedida para WhatsApp alrededor de las indicaciones */
 export function ownerMessage(v: VisitDetail, clinic: string, body: string): string {

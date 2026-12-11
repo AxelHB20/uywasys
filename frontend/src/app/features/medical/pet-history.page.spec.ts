@@ -105,7 +105,7 @@ describe('PetHistoryPage (historia completa imprimible)', () => {
     expect(text).toContain('O: Peso 12.4 kg · T° 39.4 °C · FC 110 lpm · mucosas rosadas · CC 5/9');
     expect(text).toContain('A: Gastritis (presuntivo)');
     expect(text).toContain('P: Dieta blanda');
-    expect(text).toContain('Omeprazol 20 mg: 1 cápsula, oral, cada 24 h, 5 días');
+    expect(text).toContain('Omeprazol 20 mg: Dar 1 cápsula por vía oral, cada 24 h, por 5 días.');
     expect(text).toContain('La temperatura era 39.1');
     expect(text).toContain('Ley 29733');
     http.verify();

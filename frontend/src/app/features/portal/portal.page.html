@@ -497,8 +497,7 @@
                           <div class="min-w-0">
                             <p class="font-medium text-slate-900">{{ it.drug }}</p>
                             <p class="text-slate-700">
-                              {{ it.dose }}{{ it.route ? ' · ' + it.route : '' }} ·
-                              {{ it.frequency }} · {{ it.duration }}
+                              {{ posology(it) }}
                             </p>
                             @if (it.instructions) {
                               <p class="text-xs text-slate-500">{{ it.instructions }}</p>
