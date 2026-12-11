@@ -495,12 +495,12 @@
                         <li class="flex gap-3 px-3 py-2.5 text-sm">
                           <app-icon name="pill" class="mt-0.5 size-4 shrink-0 text-anil-600" />
                           <div class="min-w-0">
-                            <p class="font-medium text-slate-900">{{ it.drug }}</p>
+                            <p class="font-medium text-slate-900">{{ drugName(it.drug) }}</p>
                             <p class="text-slate-700">
                               {{ posology(it) }}
                             </p>
                             @if (it.instructions) {
-                              <p class="text-xs text-slate-500">{{ it.instructions }}</p>
+                              <p class="text-xs text-slate-500">{{ tidy(it.instructions) }}</p>
                             }
                           </div>
                         </li>

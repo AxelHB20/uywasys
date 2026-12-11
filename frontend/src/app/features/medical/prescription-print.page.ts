@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { SEX_LABELS, SPECIES_LABELS } from '../../core/services/clients.models';
 import { PrescriptionPrint, posology } from '../../core/services/medical.models';
+import { displayDrug, tidySentence } from '../../core/services/rx';
 import { PrescriptionsService } from '../../core/services/prescriptions.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
 import { formatDate, limaToday } from '../../shared/utils/dates';
@@ -138,11 +139,11 @@ import { BackLinkComponent } from '../../shared/ui/back-link/back-link.component
                 <span class="w-4 shrink-0 font-bold">{{ i + 1 }}.</span>
                 <div class="min-w-0">
                   <p class="text-[13px] font-bold break-words">
-                    {{ item.drug }}{{ item.controlled ? ' *' : '' }}
+                    {{ drugName(item.drug) }}{{ item.controlled ? ' *' : '' }}
                   </p>
                   <p>{{ posology(item) }}</p>
                   @if (item.instructions) {
-                    <p class="italic">{{ item.instructions }}</p>
+                    <p class="italic">{{ tidy(item.instructions) }}</p>
                   }
                 </div>
               </li>
@@ -205,6 +206,8 @@ export class PrescriptionPrintPage {
   protected readonly petCode = petCode;
   protected readonly formatPhone = formatPhone;
   protected readonly posology = posology;
+  protected readonly drugName = displayDrug;
+  protected readonly tidy = tidySentence;
   protected readonly date = (value: string) => formatDate(value, 'date');
 
   protected readonly rx = signal<PrescriptionPrint | null>(null);

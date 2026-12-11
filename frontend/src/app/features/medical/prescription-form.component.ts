@@ -23,6 +23,8 @@ import { PrescriptionsService } from '../../core/services/prescriptions.service'
 import {
   DEFAULT_DOSE_PLACEHOLDER,
   DEFAULT_INSTRUCTIONS_PLACEHOLDER,
+  RX_KIND_CHOICES,
+  RxKind,
   RxKindInfo,
   dosesCountable,
   joinRoute,
@@ -61,6 +63,8 @@ type ItemGroup = FormGroup<{
   controlled: FormControl<boolean>;
   factor: FormControl<number>;
   unit: FormControl<string>;
+  /** Tipo elegido en «¿Qué tipo de medicamento es?» ('' = no elegido, 'ask' = preguntando, 'other') */
+  kindPick: FormControl<string>;
   drug: FormControl<string>;
   dose: FormControl<string>;
   route: FormControl<string>;
@@ -218,7 +222,7 @@ const text = (max: number, required = false) =>
       @if (items.length) {
         <ol class="space-y-3">
           @for (g of items.controls; track g; let i = $index) {
-            <li class="rounded-2xl bg-white p-4 ring-1 ring-slate-200" [formGroup]="g">
+            <li class="@container rounded-2xl bg-white p-4 ring-1 ring-slate-200" [formGroup]="g">
               <div class="flex items-start gap-3">
                 <span
                   class="grid size-7 shrink-0 place-items-center rounded-lg bg-anil-600 font-display text-xs font-bold text-white"
@@ -259,7 +263,7 @@ const text = (max: number, required = false) =>
               </div>
 
               <div
-                class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.3fr)_minmax(0,0.9fr)]"
+                class="mt-3 grid grid-cols-2 gap-3 @xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.3fr)_minmax(0,0.9fr)]"
               >
                 <div>
                   <label [for]="'rx-dose-' + i" class="field-label">
@@ -314,7 +318,30 @@ const text = (max: number, required = false) =>
               @if (bad(g.controls.dose) || bad(g.controls.frequency) || bad(g.controls.duration)) {
                 <p class="field-error">Completa dosis, frecuencia y duración</p>
               }
-              @if (info(g); as k) {
+              @if (asking(g)) {
+                <div
+                  class="mt-3 rounded-xl bg-anil-50 px-3.5 py-3 ring-1 ring-anil-200"
+                  role="group"
+                  [attr.aria-label]="'Tipo de medicamento de ' + g.controls.drug.value"
+                  data-rx-kind
+                >
+                  <p class="text-sm font-semibold text-anil-900">¿Qué tipo de medicamento es?</p>
+                  <div class="mt-2 flex flex-wrap gap-1.5">
+                    @for (t of kindChoices; track t.kind) {
+                      <button
+                        type="button"
+                        class="min-h-10 rounded-full bg-white px-3 text-sm font-medium text-anil-800 ring-1 ring-anil-200 hover:bg-anil-100 focus-visible:ring-2 focus-visible:ring-anil-500 focus-visible:outline-none"
+                        (click)="pickKind(g, t.kind)"
+                      >
+                        {{ t.label }}
+                      </button>
+                    }
+                  </div>
+                  <p class="mt-2 text-xs text-slate-700">
+                    Así se sugiere la cantidad y se arma la frase. «Otro»: se escribe todo a mano.
+                  </p>
+                </div>
+              } @else if (info(g); as k) {
                 @if (k.qty.length || k.sites.length) {
                   <div class="mt-3 flex flex-wrap gap-x-6 gap-y-2" data-rx-chips>
                     @if (k.qty.length) {
@@ -365,6 +392,15 @@ const text = (max: number, required = false) =>
                         }
                       </div>
                     }
+                    @if (canChangeKind(g)) {
+                      <button
+                        type="button"
+                        class="ml-auto min-h-10 px-2 text-sm font-medium text-anil-700 underline underline-offset-2 hover:text-anil-900"
+                        (click)="g.controls.kindPick.setValue('ask')"
+                      >
+                        Cambiar tipo
+                      </button>
+                    }
                   </div>
                 }
               }
@@ -385,6 +421,8 @@ const text = (max: number, required = false) =>
                 formControlName="instructions"
                 class="field-input mt-3"
                 maxlength="300"
+                spellcheck="true"
+                lang="es"
                 [placeholder]="info(g)?.instructionsPlaceholder ?? defaultInstructions"
               />
 
@@ -478,6 +516,8 @@ const text = (max: number, required = false) =>
           </div>
           <textarea
             id="rx-notes"
+            spellcheck="true"
+            lang="es"
             formControlName="notes"
             rows="2"
             maxlength="1000"
@@ -558,6 +598,7 @@ export class PrescriptionFormComponent {
   protected readonly durations = DURATION_OPTIONS;
   protected readonly defaultDose = DEFAULT_DOSE_PLACEHOLDER;
   protected readonly defaultInstructions = DEFAULT_INSTRUCTIONS_PLACEHOLDER;
+  protected readonly kindChoices = RX_KIND_CHOICES;
   protected readonly quickNotes = ['Evitar que se lama (collar isabelino)', 'Dar con comida'];
   protected readonly saving = signal(false);
 
@@ -755,9 +796,10 @@ export class PrescriptionFormComponent {
       dispense: true,
     });
     // Reconocido por su nombre (crema, gotas óticas, pipeta…): vía, cantidad y lugar ya puestos
+    // Si no se reconoce, la Vía queda vacía y se pregunta «¿Qué tipo de medicamento es?»
     const known = kindFromName(`${o.drug} ${o.presentation}`, o.unit);
     const k = known ? rxKindInfo(`${o.drug} ${o.presentation}`, null, o.unit) : null;
-    if (k?.route) group.controls.route.setValue(joinRoute(k.route, k.presetSite ?? ''));
+    group.controls.route.setValue(k?.route ? joinRoute(k.route, k.presetSite ?? '') : '');
     if (k?.preset) group.controls.dose.setValue(k.preset);
     this.items.push(group);
     this.search.setValue('');
@@ -792,10 +834,56 @@ export class PrescriptionFormComponent {
     );
   }
 
-  /** Qué sugerir según el tipo (por el nombre del producto o por la vía elegida) */
+  /** Qué sugerir según el tipo (por el nombre del producto, el tipo elegido o la vía) */
   protected info(g: ItemGroup): RxKindInfo | null {
     const v = g.controls;
-    return rxKindInfo(`${v.drug.value} ${v.presentation.value}`, v.route.value, v.unit.value);
+    const pick = v.kindPick.value;
+    const picked = pick && pick !== 'ask' && pick !== 'other' ? (pick as RxKind) : null;
+    return rxKindInfo(
+      `${v.drug.value} ${v.presentation.value}`,
+      v.route.value,
+      v.unit.value,
+      picked,
+    );
+  }
+
+  private known(g: ItemGroup): boolean {
+    const v = g.controls;
+    return !!kindFromName(`${v.drug.value} ${v.presentation.value}`, v.unit.value);
+  }
+
+  /**
+   * Se pregunta el tipo solo si el nombre no lo dice y el médico aún no escribió vía ni dosis
+   * (al escribir, la pregunta se va: ya decidió). «Cambiar tipo» la vuelve a mostrar.
+   */
+  protected asking(g: ItemGroup): boolean {
+    const v = g.controls;
+    if (v.kindPick.value === 'ask') return true;
+    if (v.kindPick.value || this.known(g)) return false;
+    return !v.route.value.trim() && !v.dose.value.trim();
+  }
+
+  protected canChangeKind(g: ItemGroup): boolean {
+    const pick = g.controls.kindPick.value;
+    return !!pick && pick !== 'ask' && pick !== 'other' && !this.known(g);
+  }
+
+  /** El tipo pone la vía, la cantidad y el lugar; lo que el médico escribió a mano se respeta */
+  protected pickKind(g: ItemGroup, kind: RxKind | 'other'): void {
+    const before = this.info(g);
+    g.controls.kindPick.setValue(kind);
+    if (kind === 'other') return;
+    // El tipo elegido manda sobre la vía que había (se está corrigiendo)
+    const v = g.controls;
+    const k = rxKindInfo(`${v.drug.value} ${v.presentation.value}`, null, v.unit.value, kind);
+    if (!k) return;
+    const dose = g.controls.dose.value;
+    const fromSystem =
+      !dose.trim() ||
+      (before?.qty.some((c) => this.same(c.value, dose)) ?? false) ||
+      (!!before?.preset && this.same(before.preset, dose));
+    g.controls.route.setValue(joinRoute(k.route ?? '', k.presetSite ?? ''));
+    if (fromSystem) g.controls.dose.setValue(k.preset ?? '');
   }
 
   protected same(a: string, b: string): boolean {
@@ -899,6 +987,7 @@ export class PrescriptionFormComponent {
       controlled: new FormControl(init.controlled ?? false, { nonNullable: true }),
       factor: new FormControl(init.factor ?? 1, { nonNullable: true }),
       unit: new FormControl(init.unit ?? '', { nonNullable: true }),
+      kindPick: new FormControl('', { nonNullable: true }),
       drug: new FormControl(init.drug, {
         nonNullable: true,
         validators: [Validators.required, Validators.minLength(2), Validators.maxLength(150)],

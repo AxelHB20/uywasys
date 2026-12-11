@@ -1,4 +1,4 @@
-import { posology } from '../../core/services/rx';
+import { displayDrug, posology, tidySentence } from '../../core/services/rx';
 import { VisitDetail } from '../../core/services/visits.models';
 import { formatDate, limaToday } from '../../shared/utils/dates';
 import { howToBook, nextVisitSentence } from '../../shared/utils/next-visit';
@@ -18,7 +18,7 @@ export function ownerInstructions(v: VisitDetail): string {
     .map((i) => {
       const how = posology(i);
       const dot = how.endsWith('.') ? '' : '.';
-      return `• ${i.drug}: ${how}${dot}${i.instructions ? ` ${i.instructions.trim()}` : ''}`;
+      return `• ${displayDrug(i.drug)}: ${how}${dot}${i.instructions ? ` ${tidySentence(i.instructions)}` : ''}`;
     });
   if (meds.length) blocks.push(`Medicamentos:\n${meds.join('\n')}`);
 

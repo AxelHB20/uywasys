@@ -4,6 +4,13 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Receta: «¿Qué tipo de medicamento es?» y más formas (11 dic)
+- **Nombres comerciales:** si el sistema no reconoce el medicamento (por ejemplo «Dermicare» escrito a mano o del inventario), pregunta **«¿Qué tipo de medicamento es?»** con un toque: Tableta, Crema o pomada, Gotas óticas, Colirio o ungüento ojos, Jarabe, Polvo o sobre, Spray, Pipeta, Collar, Inyectable u Otro. Pone la vía, la cantidad y el lugar. Desaparece al elegir o si el médico escribe la dosis o la vía; «Cambiar tipo» corrige sin borrar lo que escribió el médico. Un producto del inventario que no se reconoce ya no llega con «Oral» ni con botones de tableta.
+- **Formas nuevas:** sobre o polvo («Dar 1 sobre mezclado en la comida…»), spray («Aplicar 2 disparos en la zona afectada…»), collar («Colocar 1 collar en el cuello, por 8 meses…») y ungüento de ojos («1 cm de ungüento»). También se reconocen por la presentación (tubo, sobre, spray, collar). La vía **Inhalada** arma la frase («Administrar 2 puffs por vía inhalada…»).
+- **Mayúsculas:** lo escrito con la tecla de mayúsculas puesta se ve normal en la receta, «Para el dueño», el portal y la historia («CADA 12 HORAS» → «cada 12 horas»); el nombre largo en mayúsculas sale con inicial («DERMICARE6» → «Dermicare6»), y las siglas (B12, UI, NaCl) se respetan. Lo guardado no cambia.
+- Corrector ortográfico del navegador en Indicaciones.
+- Sin cambios en la base de datos.
+
 ### Receta profesional: la dosis en lenguaje del dueño (11 dic)
 - **Peso y alergias a la vista** al recetar: «Toby · 12,4 kg (pesado hoy) · Alergias: penicilina», en ámbar si tiene alergias.
 - **Cantidad y lugar con un toque, siempre editables:** la crema ya no sugiere «1 tableta». Según el producto (o la vía elegida) salen botones: Capa fina / Cantidad suficiente y Zona afectada; 1 · 2 · 4 gotas y Ambos oídos / Oído derecho / Oído izquierdo; colirio con los ojos; jarabe en ml; pipeta en la nuca; tabletas ½ · 1 · 2. Una crema o pipeta llega con todo puesto. Lo que el médico escribe a mano se respeta.

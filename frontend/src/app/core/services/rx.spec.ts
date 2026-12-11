@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { dosesCountable, kindFromName, posology, rxKindInfo, splitRoute } from './rx';
+import {
+  displayDrug,
+  dosesCountable,
+  kindFromName,
+  posology,
+  rxKindInfo,
+  splitRoute,
+  tidySentence,
+} from './rx';
 
 const item = (dose: string, route: string | null, frequency: string, duration: string) => ({
   dose,
@@ -18,6 +26,12 @@ describe('rx: tipo de medicamento', () => {
     expect(kindFromName('Amoxicilina suspensión')).toBe('liquid');
     expect(kindFromName('Meloxicam', 'TABLET')).toBe('tablet');
     expect(kindFromName('Otomax')).toBeNull();
+    expect(kindFromName('Dermicare 50 g Tubo')).toBe('topical');
+    expect(kindFromName('Probiótico sobre')).toBe('powder');
+    expect(kindFromName('Polvo cicatrizante')).toBe('topical');
+    expect(kindFromName('Clorhexidina spray')).toBe('spray');
+    expect(kindFromName('Collar antipulgas')).toBe('collar');
+    expect(kindFromName('Terramicina ungüento oftálmico')).toBe('eye');
   });
 
   it('si el nombre no lo dice, manda la vía; si la vía es de otra familia, también', () => {
@@ -28,6 +42,9 @@ describe('rx: tipo de medicamento', () => {
     expect(rxKindInfo('Crema X', 'Tópica')?.kind).toBe('topical');
     expect(rxKindInfo('Meloxicam', 'Oral', 'TABLET')?.kind).toBe('tablet');
     expect(rxKindInfo('Algo', null)).toBeNull();
+    // El tipo elegido por el médico manda si la vía es de la misma familia
+    expect(rxKindInfo('Dermicare', 'Oral', null, 'tablet')?.kind).toBe('tablet');
+    expect(rxKindInfo('Dermicare', 'Ótica', null, 'topical')?.kind).toBe('otic');
   });
 
   it('solo se calcula cuánto entregar en tabletas', () => {
@@ -73,12 +90,45 @@ describe('rx: frase completa', () => {
     );
   });
 
+  it('sobre, spray, collar, ungüento de ojos e inhalada', () => {
+    expect(posology(item('1 sobre', 'Oral', 'Cada 24 horas', '7 días'))).toBe(
+      'Dar 1 sobre mezclado en la comida, cada 24 horas, por 7 días.',
+    );
+    expect(
+      posology(item('2 disparos', 'Tópica · la zona afectada', 'Cada 12 horas', '5 días')),
+    ).toBe('Aplicar 2 disparos en la zona afectada, cada 12 horas, por 5 días. Uso externo.');
+    expect(posology(item('1 collar', 'Tópica · el cuello', '', '8 meses'))).toBe(
+      'Colocar 1 collar en el cuello, por 8 meses. Uso externo.',
+    );
+    expect(
+      posology(item('1 cm de ungüento', 'Oftálmica · el ojo izquierdo', 'Cada 8 horas', '5 días')),
+    ).toBe('Aplicar 1 cm de ungüento en el ojo izquierdo, cada 8 horas, por 5 días.');
+    expect(posology(item('2 puffs', 'Inhalada', 'Cada 12 horas', '7 días'))).toBe(
+      'Administrar 2 puffs por vía inhalada, cada 12 horas, por 7 días.',
+    );
+  });
+
+  it('mayúsculas: lo escrito con la tecla de mayúsculas se ve normal; lo mezclado se respeta', () => {
+    expect(
+      posology(item('CAPA FINA', 'TÓPICA · LA ZONA AFECTADA', 'CADA 12 HORAS', '7 DÍAS')),
+    ).toBe('Aplicar una capa fina en la zona afectada, cada 12 horas, por 7 días. Uso externo.');
+    expect(posology(item('1 tableta de 5 mg', 'Oral', 'Cada 12 horas', '7 días'))).toBe(
+      'Dar 1 tableta de 5 mg por vía oral, cada 12 horas, por 7 días.',
+    );
+    expect(displayDrug('DERMICARE6')).toBe('Dermicare6');
+    expect(displayDrug('AMOXICILINA 500 MG')).toBe('Amoxicilina 500 MG');
+    expect(displayDrug('Vitamina B12')).toBe('Vitamina B12');
+    expect(displayDrug('NaCl 0,9 %')).toBe('NaCl 0,9 %');
+    expect(tidySentence('LIMPIAR LA ZONA  ANTES')).toBe('Limpiar la zona antes');
+    expect(tidySentence('Con comida')).toBe('Con comida');
+  });
+
   it('recetas viejas: no repite el verbo y, si la vía no se reconoce, queda como antes', () => {
     expect(posology(item('Aplicar en la herida', 'Tópica', 'Cada 12 horas', '5 días'))).toBe(
       'Aplicar en la herida, cada 12 horas, por 5 días. Uso externo.',
     );
-    expect(posology(item('2 puffs', 'Inhalada', 'Cada 12 horas', '7 días'))).toBe(
-      '2 puffs · inhalada · cada 12 horas · 7 días',
+    expect(posology(item('2 puffs', 'Nebulizada', 'Cada 12 horas', '7 días'))).toBe(
+      '2 puffs · nebulizada · cada 12 horas · 7 días',
     );
     expect(posology(item('1 tableta', null, 'Cada 24 horas', '5 días'))).toBe(
       '1 tableta · cada 24 horas · 5 días',

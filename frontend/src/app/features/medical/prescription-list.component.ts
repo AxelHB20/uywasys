@@ -3,6 +3,7 @@ import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { SessionService } from '../../core/auth/session.service';
 import { PrescriptionSummary, posology } from '../../core/services/medical.models';
+import { displayDrug, tidySentence } from '../../core/services/rx';
 import { PrescriptionsService } from '../../core/services/prescriptions.service';
 import { FechaPipe } from '../../shared/pipes/fecha.pipe';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -68,7 +69,7 @@ import { apiErrorMessage } from '../../shared/utils/validators';
                 <span class="font-display font-semibold text-anil-600" aria-hidden="true">℞</span>
                 <div class="min-w-0">
                   <p class="font-medium text-slate-900" [class.line-through]="rx.voidedAt">
-                    {{ item.drug }}
+                    {{ drugName(item.drug) }}
                     @if (item.controlled) {
                       <span
                         class="ml-1 rounded-md bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700"
@@ -78,7 +79,7 @@ import { apiErrorMessage } from '../../shared/utils/validators';
                   </p>
                   <p class="text-slate-600">{{ posology(item) }}</p>
                   @if (item.instructions) {
-                    <p class="text-slate-500">{{ item.instructions }}</p>
+                    <p class="text-slate-500">{{ tidy(item.instructions) }}</p>
                   }
                   @if (item.dispensedQuantity) {
                     <p class="text-xs text-emerald-700">
@@ -166,6 +167,8 @@ export class PrescriptionListComponent {
   readonly changed = output<PrescriptionSummary>();
 
   protected readonly posology = posology;
+  protected readonly drugName = displayDrug;
+  protected readonly tidy = tidySentence;
   protected readonly formatQty = formatQty;
   protected readonly voiding = signal<PrescriptionSummary | null>(null);
   protected readonly saving = signal(false);

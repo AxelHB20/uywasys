@@ -83,28 +83,77 @@ describe('PrescriptionFormComponent (receta profesional)', () => {
     );
   });
 
-  it('gotas por la vía: los botones llenan la casilla y el lugar se puede cambiar o quitar', () => {
+  it('nombre comercial no reconocido: pregunta el tipo, se va al elegir y «Cambiar tipo» la trae', () => {
     const { fixture, el, cmp } = render();
     cmp.addProduct(option('Otomax', 'Frasco 15 ml', 'UNIT'));
     fixture.detectChanges();
     const g = cmp.items.controls[0].controls;
-    // Sin reconocer el nombre manda la vía (Oral por defecto)
-    expect(el.querySelector('[data-rx-chips]')?.textContent).toContain('½ tableta');
-    g['route'].setValue('Ótica');
+    // Del inventario pero sin reconocer: ya no se pone «Oral» ni botones de tableta
+    expect(g['route'].value).toBe('');
+    expect(el.querySelector('[data-rx-kind]')?.textContent).toContain(
+      '¿Qué tipo de medicamento es?',
+    );
+    expect(el.querySelector('[data-rx-chips]')).toBeNull();
+    button(el, 'Gotas óticas').click();
     fixture.detectChanges();
+    expect(el.querySelector('[data-rx-kind]')).toBeNull();
+    expect(g['route'].value).toBe('Ótica');
     button(el, '4 gotas').click();
     button(el, 'Oído derecho').click();
     fixture.detectChanges();
-    expect(g['dose'].value).toBe('4 gotas');
     expect(g['route'].value).toBe('Ótica · el oído derecho');
     expect(button(el, 'Oído derecho').getAttribute('aria-pressed')).toBe('true');
     button(el, 'Oído derecho').click();
     fixture.detectChanges();
     expect(g['route'].value).toBe('Ótica');
-    // El médico puede escribir lo que quiera: se respeta
-    g['dose'].setValue('3 gotas tibias');
+    // Se equivocó: «Cambiar tipo» → Crema; la dosis que puso el sistema se reemplaza
+    button(el, 'Cambiar tipo').click();
     fixture.detectChanges();
-    expect(el.querySelector('[data-rx-preview]')?.textContent).toContain('Aplicar 3 gotas tibias');
+    button(el, 'Crema o pomada').click();
+    fixture.detectChanges();
+    expect(g['route'].value).toBe('Tópica · la zona afectada');
+    expect(g['dose'].value).toBe('Capa fina');
+    // Lo que el médico escribe se respeta
+    g['dose'].setValue('3 gotas tibias');
+    button(el, 'Cambiar tipo').click();
+    fixture.detectChanges();
+    button(el, 'Gotas óticas').click();
+    fixture.detectChanges();
+    expect(g['dose'].value).toBe('3 gotas tibias');
+  });
+
+  it('escrito a mano: si el médico escribe la dosis la pregunta se va; «Otro» deja todo a mano', () => {
+    const { fixture, el, cmp } = render();
+    (cmp as unknown as { search: { setValue(v: string): void }; addFree(): void }).search.setValue(
+      'DERMICARE6',
+    );
+    (cmp as unknown as { addFree(): void }).addFree();
+    fixture.detectChanges();
+    const g = cmp.items.controls[0].controls;
+    expect(el.querySelector('[data-rx-kind]')).not.toBeNull();
+    g['dose'].setValue('Capa fina');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-rx-kind]')).toBeNull();
+    g['dose'].setValue('');
+    fixture.detectChanges();
+    button(el, 'Otro').click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-rx-kind]')).toBeNull();
+    expect(g['route'].value).toBe('');
+  });
+
+  it('tableta elegida a mano también calcula cuánto entregar', () => {
+    const { fixture, el, cmp } = render();
+    cmp.addProduct(option('Rimadyl', 'Unidad', 'UNIT'));
+    fixture.detectChanges();
+    button(el, 'Tableta').click();
+    const g = cmp.items.controls[0].controls;
+    g['dose'].setValue('1 tableta');
+    g['frequency'].setValue('Cada 12 horas');
+    g['duration'].setValue('5 días');
+    fixture.detectChanges();
+    expect(g['route'].value).toBe('Oral');
+    expect(g['quantity'].value).toBe(10);
   });
 
   it('tabletas: sigue calculando cuánto entregar', () => {

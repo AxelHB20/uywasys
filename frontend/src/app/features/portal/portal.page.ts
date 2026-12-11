@@ -15,6 +15,7 @@ import { Meta, Title } from '@angular/platform-browser';
 import { APPOINTMENT_TYPE_LABELS } from '../../core/services/appointments.models';
 import { SEX_LABELS, SPECIES_LABELS } from '../../core/services/clients.models';
 import { IMMUNIZATION_KIND_SHORT, dueState, posology } from '../../core/services/medical.models';
+import { displayDrug, tidySentence } from '../../core/services/rx';
 import { PortalImmunization, PortalPet, nextDoses } from '../../core/services/portal.models';
 import { PortalService } from '../../core/services/portal.service';
 import { IconComponent } from '../../shared/ui/icon/icon.component';
@@ -75,6 +76,8 @@ export class PortalPage implements OnDestroy {
   readonly token = input.required<string>();
 
   protected readonly posology = posology;
+  protected readonly drugName = displayDrug;
+  protected readonly tidy = tidySentence;
   protected readonly speciesIcons = SPECIES_ICONS;
   protected readonly speciesLabels = SPECIES_LABELS;
   protected readonly sexLabels = SEX_LABELS;

@@ -15,6 +15,9 @@ export type RxKind =
   | 'eye'
   | 'pipette'
   | 'shampoo'
+  | 'powder'
+  | 'spray'
+  | 'collar'
   | 'injectable';
 
 export interface RxChip {
@@ -39,6 +42,21 @@ export interface RxKindInfo {
   dosePlaceholder: string;
   instructionsPlaceholder: string;
 }
+
+/** Los botones de «¿Qué tipo de medicamento es?» */
+export const RX_KIND_CHOICES: { kind: RxKind | 'other'; label: string }[] = [
+  { kind: 'tablet', label: 'Tableta' },
+  { kind: 'topical', label: 'Crema o pomada' },
+  { kind: 'otic', label: 'Gotas óticas' },
+  { kind: 'eye', label: 'Colirio o ungüento ojos' },
+  { kind: 'liquid', label: 'Jarabe' },
+  { kind: 'powder', label: 'Polvo o sobre' },
+  { kind: 'spray', label: 'Spray' },
+  { kind: 'pipette', label: 'Pipeta' },
+  { kind: 'collar', label: 'Collar' },
+  { kind: 'injectable', label: 'Inyectable' },
+  { kind: 'other', label: 'Otro' },
+];
 
 export const DEFAULT_DOSE_PLACEHOLDER = 'Ej.: 1 tableta · capa fina · 5 ml';
 export const DEFAULT_INSTRUCTIONS_PLACEHOLDER = 'Indicaciones: con comida, partir la tableta…';
@@ -114,7 +132,7 @@ const KINDS: Record<RxKind, Omit<RxKindInfo, 'kind'>> = {
     instructionsPlaceholder: 'Ej.: limpiar el oído antes de aplicar',
   },
   eye: {
-    qty: chips(['1 gota'], ['2 gotas']),
+    qty: chips(['1 gota'], ['2 gotas'], ['1 cm de ungüento']),
     sites: chips(
       ['Ambos ojos', 'ambos ojos'],
       ['Ojo derecho', 'el ojo derecho'],
@@ -147,10 +165,40 @@ const KINDS: Record<RxKind, Omit<RxKindInfo, 'kind'>> = {
     dosePlaceholder: 'Bañar con el shampoo',
     instructionsPlaceholder: 'Ej.: dejar actuar 10 minutos y enjuagar',
   },
+  powder: {
+    qty: chips(['½ sobre'], ['1 sobre']),
+    sites: [],
+    route: 'Oral',
+    preset: '1 sobre',
+    presetSite: null,
+    countable: false,
+    dosePlaceholder: '1 sobre',
+    instructionsPlaceholder: 'Ej.: mezclar con un poco de comida húmeda',
+  },
+  spray: {
+    qty: chips(['1 disparo'], ['2 disparos'], ['3 disparos']),
+    sites: chips(['Zona afectada', 'la zona afectada']),
+    route: 'Tópica',
+    preset: null,
+    presetSite: 'la zona afectada',
+    countable: false,
+    dosePlaceholder: '2 disparos',
+    instructionsPlaceholder: 'Ej.: a 15 cm de distancia, sin tocar los ojos',
+  },
+  collar: {
+    qty: chips(['1 collar']),
+    sites: chips(['En el cuello', 'el cuello']),
+    route: 'Tópica',
+    preset: '1 collar',
+    presetSite: 'el cuello',
+    countable: false,
+    dosePlaceholder: '1 collar',
+    instructionsPlaceholder: 'Ej.: ajustar dejando dos dedos de espacio',
+  },
   injectable: {
     qty: [],
     sites: [],
-    route: null,
+    route: 'Subcutánea',
     preset: null,
     presetSite: null,
     countable: false,
@@ -183,10 +231,13 @@ export function kindFromName(text: string, baseUnit?: string | null): RxKind | n
   const t = normRx(text);
   if (/pipeta|spot.?on/.test(t)) return 'pipette';
   if (/shampoo|champu/.test(t)) return 'shampoo';
+  if (/\bcollar\b/.test(t)) return 'collar';
+  if (/spray|aerosol/.test(t)) return 'spray';
   if (/colirio|oftalm/.test(t)) return 'eye';
   if (/\botic[oa]s?\b|oido/.test(t)) return 'otic';
-  if (/crema|pomada|unguento|\bgel\b|locion|topic/.test(t)) return 'topical';
+  if (/crema|pomada|unguento|\bgel\b|locion|topic|cicatriz|\btubo\b/.test(t)) return 'topical';
   if (/jarabe|suspension|solucion oral|elixir/.test(t)) return 'liquid';
+  if (/\bsobres?\b|\bpolvo\b/.test(t)) return 'powder';
   if (/\bgotas\b/.test(t)) return 'drops';
   if (/tableta|comprimido|capsula|gragea/.test(t) || baseUnit === 'TABLET') return 'tablet';
   return null;
@@ -212,6 +263,9 @@ const FAMILY: Record<RxKind, string> = {
   topical: 'topical',
   pipette: 'topical',
   shampoo: 'topical',
+  powder: 'oral',
+  spray: 'topical',
+  collar: 'topical',
   otic: 'otic',
   eye: 'eye',
   injectable: 'injectable',
@@ -225,8 +279,10 @@ export function rxKindInfo(
   name: string,
   route: string | null | undefined,
   baseUnit?: string | null,
+  /** El tipo que eligió el médico en «¿Qué tipo de medicamento es?» */
+  picked?: RxKind | null,
 ): RxKindInfo | null {
-  const byName = kindFromName(name, baseUnit);
+  const byName = kindFromName(name, baseUnit) ?? picked ?? null;
   const byRoute = kindFromRoute(route);
   const kind =
     byName && (!byRoute || FAMILY[byName] === FAMILY[byRoute]) ? byName : (byRoute ?? byName);
@@ -245,12 +301,51 @@ const VERB: Record<string, string> = {
   intramuscular: 'Administrar',
   intravenosa: 'Administrar',
   endovenosa: 'Administrar',
+  inhalada: 'Administrar',
+  inhalatoria: 'Administrar',
 };
 /** Vías que no se escriben «por vía …»: el lugar ya lo dice */
 const NO_VIA = new Set(['topica', 'cutanea', 'otica', 'oftalmica']);
 const EXTERNAL = new Set(['topica', 'cutanea', 'otica']);
 const OWN_VERB =
   /^(dar|aplicar|administrar|colocar|instilar|banar|poner|frotar|untar|limpiar|inyectar)\b/;
+
+/**
+ * Lo escrito con la tecla de mayúsculas puesta se muestra normal («CADA 12 HORAS» → «cada 12
+ * horas»); lo escrito mezclado («1 tableta de 5 mg») se respeta. Quita espacios de más.
+ */
+export function tidyText(value: string | null | undefined): string {
+  const text = (value ?? '').replace(/\s+/g, ' ').trim();
+  const letters = text.replace(/[^\p{L}]/gu, '');
+  return letters.length >= 3 && letters === letters.toLocaleUpperCase('es')
+    ? text.toLocaleLowerCase('es')
+    : text;
+}
+
+/** Igual que tidyText, pero con mayúscula al inicio (indicaciones) */
+export function tidySentence(value: string | null | undefined): string {
+  const text = tidyText(value);
+  return text ? text[0].toLocaleUpperCase('es') + text.slice(1) : text;
+}
+
+/**
+ * El nombre del medicamento como se muestra: una palabra larga escrita toda en mayúsculas pasa a
+ * mayúscula inicial («DERMICARE6» → «Dermicare6»); las siglas cortas («B12», «UI») y lo escrito
+ * mezclado («NaCl», «Otomax») se respetan.
+ */
+export function displayDrug(name: string): string {
+  return name
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .map((word) => {
+      const letters = word.replace(/[^\p{L}]/gu, '');
+      return letters.length >= 4 && letters === letters.toLocaleUpperCase('es')
+        ? word[0] + word.slice(1).toLocaleLowerCase('es')
+        : word;
+    })
+    .join(' ');
+}
 
 const trimDot = (s: string) => s.trim().replace(/\.+$/, '');
 const lowerFirst = (s: string) =>
@@ -270,22 +365,37 @@ type PosologyItem = {
  * («0,5 ml · inhalada · dosis única · 1 día»): nunca se inventa una frase rara.
  */
 export function posology(item: PosologyItem): string {
-  const dose = trimDot(item.dose);
-  const { base, site } = splitRoute(item.route);
+  const dose = trimDot(tidyText(item.dose));
+  const split = splitRoute(item.route);
+  const base = tidyText(split.base);
+  const site = tidyText(split.site);
   const b = normRx(base);
-  const frequency = trimDot(item.frequency);
-  const duration = trimDot(item.duration);
+  const frequency = trimDot(tidyText(item.frequency));
+  const duration = trimDot(tidyText(item.duration));
   const ownVerb = OWN_VERB.test(normRx(dose));
   const verb = VERB[b];
   if (!ownVerb && !verb) {
-    return [dose, item.route?.toLocaleLowerCase('es'), frequency.toLocaleLowerCase('es'), duration]
+    return [
+      dose,
+      tidyText(item.route).toLocaleLowerCase('es'),
+      frequency.toLocaleLowerCase('es'),
+      duration,
+    ]
       .filter(Boolean)
       .join(' · ');
   }
   const doseText = normRx(dose) === 'capa fina' ? 'una capa fina' : lowerFirst(dose);
-  const start = ownVerb ? upperFirst(dose) : `${verb} ${doseText}`;
+  // Un collar se coloca; un sobre se da mezclado en la comida
+  const d = normRx(dose);
+  const verbFor = /\bcollar/.test(d) ? 'Colocar' : verb;
+  const start = ownVerb ? upperFirst(dose) : `${verbFor} ${doseText}`;
   const where = site ? ` ${normRx(site).startsWith('en ') ? site : `en ${site}`}` : '';
-  const via = base && !NO_VIA.has(b) && !ownVerb ? ` por vía ${base.toLocaleLowerCase('es')}` : '';
+  const mixed = b === 'oral' && /\b(sobres?|polvo)\b/.test(d);
+  const via = mixed
+    ? ' mezclado en la comida'
+    : base && !NO_VIA.has(b) && !ownVerb
+      ? ` por vía ${base.toLocaleLowerCase('es')}`
+      : '';
   const continuous = normRx(duration).startsWith('uso continuo');
   const span =
     !duration || continuous

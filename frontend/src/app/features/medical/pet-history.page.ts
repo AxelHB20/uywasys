@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { SessionService } from '../../core/auth/session.service';
 import { SEX_LABELS, SPECIES_LABELS } from '../../core/services/clients.models';
-import { posology } from '../../core/services/rx';
+import { displayDrug, posology } from '../../core/services/rx';
 import { PetHistory, VisitHistoryItem } from '../../core/services/visits.models';
 import { VisitsService } from '../../core/services/visits.service';
 import { BackLinkComponent } from '../../shared/ui/back-link/back-link.component';
@@ -157,7 +157,7 @@ import { apiErrorMessage } from '../../shared/utils/validators';
                   </p>
                   <ul class="ml-4 list-disc">
                     @for (i of rx.items; track i.id) {
-                      <li>{{ i.drug }}: {{ posology(i) }}</li>
+                      <li>{{ drugName(i.drug) }}: {{ posology(i) }}</li>
                     }
                   </ul>
                 }
@@ -204,6 +204,7 @@ export class PetHistoryPage {
   readonly id = input.required<string>();
 
   protected readonly posology = posology;
+  protected readonly drugName = displayDrug;
   protected readonly h = signal<PetHistory | null>(null);
   protected readonly loading = signal(true);
   protected readonly loadError = signal<string | null>(null);
