@@ -260,11 +260,12 @@ describe('TicketPage', () => {
       'SON: OCHENTA CON 00/100 SOLES',
       'Representación impresa de la boleta de venta electrónica',
       'Resumen: aBc123HASH',
-      'Cobro interno NV-000002',
       'Vacunación (pago a cuenta)',
       'sin valor tributario',
     ])
       expect(text.toLowerCase()).toContain(part.toLowerCase());
+    // En una boleta solo va su número oficial: el NV interno se veía como «nota de venta»
+    expect(text).not.toContain('NV-000002');
     // La leyenda de nota interna ya no aplica
     expect(text).not.toContain('No es comprobante de pago');
     // Cobro del mismo día: una sola fecha

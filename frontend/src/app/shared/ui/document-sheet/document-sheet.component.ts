@@ -264,9 +264,6 @@ const UNITS: Record<string, string> = { NIU: 'Unidad', ZZ: 'Servicio' };
           <span>
             {{ isBackdated(d.issueDate, d.issuedAt) ? 'Registrado el' : 'Emitido el' }}
             {{ d.issuedAt | fecha: 'datetime' }}
-            @if (d.receiptCode) {
-              · Cobro interno {{ d.receiptCode }}
-            }
           </span>
           <span>Emitido con Uywa</span>
         </footer>

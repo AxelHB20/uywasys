@@ -85,7 +85,8 @@ describe('Hoja A4 del comprobante', () => {
     expect(totals).toContain('Op. exonerada');
     expect(totals).not.toContain('Op. inafecta');
     expect(el.textContent).toContain('Resumen: SFvVbr=');
-    expect(el.textContent).toContain('Cobro interno NV-000521');
+    // Solo el número oficial: el NV interno no va en la boleta ni la factura
+    expect(el.textContent).not.toContain('NV-000521');
     // Aceptado: sin sellos ni avisos
     expect(el.querySelector('[role="status"]')).toBeNull();
   });

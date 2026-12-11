@@ -4,6 +4,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 
 ## [Sin publicar] · Plantillas clínicas y hospitalización
 
+### Boleta y factura impresas sin el número interno (11 dic)
+- El ticket de caja y la hoja A4 de una **boleta o factura** ya no imprimen «Cobro interno NV-…»: ese prefijo hacía parecer que el comprobante era una nota de venta. Solo va el número oficial (B001-… / F001-…). Las **notas de venta** siguen mostrando su NV, y en el sistema el cobro se sigue encontrando por cualquiera de los dos números.
+
 ### Receta: «¿Qué tipo de medicamento es?» y más formas (11 dic)
 - **Nombres comerciales:** si el sistema no reconoce el medicamento (por ejemplo «Dermicare» escrito a mano o del inventario), pregunta **«¿Qué tipo de medicamento es?»** con un toque: Tableta, Crema o pomada, Gotas óticas, Colirio o ungüento ojos, Jarabe, Polvo o sobre, Spray, Pipeta, Collar, Inyectable u Otro. Pone la vía, la cantidad y el lugar. Desaparece al elegir o si el médico escribe la dosis o la vía; «Cambiar tipo» corrige sin borrar lo que escribió el médico. Un producto del inventario que no se reconoce ya no llega con «Oral» ni con botones de tableta.
 - **Formas nuevas:** sobre o polvo («Dar 1 sobre mezclado en la comida…»), spray («Aplicar 2 disparos en la zona afectada…»), collar («Colocar 1 collar en el cuello, por 8 meses…») y ungüento de ojos («1 cm de ungüento»). También se reconocen por la presentación (tubo, sobre, spray, collar). La vía **Inhalada** arma la frase («Administrar 2 puffs por vía inhalada…»).
