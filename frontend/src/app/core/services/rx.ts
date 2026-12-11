@@ -235,11 +235,16 @@ export function kindFromName(text: string, baseUnit?: string | null): RxKind | n
   if (/spray|aerosol/.test(t)) return 'spray';
   if (/colirio|oftalm/.test(t)) return 'eye';
   if (/\botic[oa]s?\b|oido/.test(t)) return 'otic';
-  if (/crema|pomada|unguento|\bgel\b|locion|topic|cicatriz|\btubo\b/.test(t)) return 'topical';
+  // Gel o pasta «oral» se toma: no es crema
+  if (/\boral\b/.test(t) && /\bgel\b|pasta/.test(t)) return 'liquid';
+  if (/crema|pomada|unguento|\bgel\b|locion|topic|cicatriz/.test(t)) return 'topical';
   if (/jarabe|suspension|solucion oral|elixir/.test(t)) return 'liquid';
+  // «Sobre x 10 tabletas», «Tubo x 20 comprimidos»: manda lo que trae adentro
+  if (/tableta|comprimido|capsula|gragea/.test(t)) return 'tablet';
+  if (/\btubo\b/.test(t)) return 'topical';
   if (/\bsobres?\b|\bpolvo\b/.test(t)) return 'powder';
   if (/\bgotas\b/.test(t)) return 'drops';
-  if (/tableta|comprimido|capsula|gragea/.test(t) || baseUnit === 'TABLET') return 'tablet';
+  if (baseUnit === 'TABLET') return 'tablet';
   return null;
 }
 

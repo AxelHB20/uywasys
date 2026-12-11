@@ -324,6 +324,7 @@ const text = (max: number, required = false) =>
                   role="group"
                   [attr.aria-label]="'Tipo de medicamento de ' + g.controls.drug.value"
                   data-rx-kind
+                  [attr.data-rx-kind-row]="i"
                 >
                   <p class="text-sm font-semibold text-anil-900">¿Qué tipo de medicamento es?</p>
                   <div class="mt-2 flex flex-wrap gap-1.5">
@@ -331,7 +332,8 @@ const text = (max: number, required = false) =>
                       <button
                         type="button"
                         class="min-h-10 rounded-full bg-white px-3 text-sm font-medium text-anil-800 ring-1 ring-anil-200 hover:bg-anil-100 focus-visible:ring-2 focus-visible:ring-anil-500 focus-visible:outline-none"
-                        (click)="pickKind(g, t.kind)"
+                        (mousedown)="keepFocus($event)"
+                        (click)="pickKind(g, t.kind, i)"
                       >
                         {{ t.label }}
                       </button>
@@ -361,6 +363,7 @@ const text = (max: number, required = false) =>
                                 : 'bg-white text-anil-800 ring-1 ring-anil-200 hover:bg-anil-50'
                             "
                             [attr.aria-pressed]="same(g.controls.dose.value, c.value)"
+                            (mousedown)="keepFocus($event)"
                             (click)="pickDose(g, c.value)"
                           >
                             {{ c.label }}
@@ -385,6 +388,7 @@ const text = (max: number, required = false) =>
                                 : 'bg-white text-anil-800 ring-1 ring-anil-200 hover:bg-anil-50'
                             "
                             [attr.aria-pressed]="sameSite(g, c.value)"
+                            (mousedown)="keepFocus($event)"
                             (click)="pickSite(g, k, c.value)"
                           >
                             {{ c.label }}
@@ -395,8 +399,9 @@ const text = (max: number, required = false) =>
                     @if (canChangeKind(g)) {
                       <button
                         type="button"
-                        class="ml-auto min-h-10 px-2 text-sm font-medium text-anil-700 underline underline-offset-2 hover:text-anil-900"
-                        (click)="g.controls.kindPick.setValue('ask')"
+                        class="ml-auto min-h-10 rounded-md px-2 text-sm font-medium text-anil-700 underline underline-offset-2 hover:text-anil-900 focus-visible:ring-2 focus-visible:ring-anil-500 focus-visible:outline-none"
+                        (mousedown)="keepFocus($event)"
+                        (click)="askKind(g, i)"
                       >
                         Cambiar tipo
                       </button>
@@ -507,7 +512,8 @@ const text = (max: number, required = false) =>
             @for (n of quickNotes; track n) {
               <button
                 type="button"
-                class="min-h-10 rounded-full bg-white px-3 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50"
+                class="min-h-10 rounded-full bg-white px-3 text-sm font-medium text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-anil-500 focus-visible:outline-none"
+                (mousedown)="keepFocus($event)"
                 (click)="addNote(n)"
               >
                 + {{ n }}
@@ -869,7 +875,25 @@ export class PrescriptionFormComponent {
   }
 
   /** El tipo pone la vía, la cantidad y el lugar; lo que el médico escribió a mano se respeta */
-  protected pickKind(g: ItemGroup, kind: RxKind | 'other'): void {
+  /**
+   * Tocar un botón con el mouse no le quita el foco a la casilla: así el aviso «Completa dosis…»
+   * no aparece a mitad del clic ni mueve el botón (había que presionar dos veces).
+   */
+  protected keepFocus(event: MouseEvent): void {
+    event.preventDefault();
+  }
+
+  /** «Cambiar tipo»: vuelve la pregunta y el foco va a su primer botón (teclado y lector) */
+  protected askKind(g: ItemGroup, index: number): void {
+    g.controls.kindPick.setValue('ask');
+    setTimeout(() =>
+      document.querySelector<HTMLElement>(`[data-rx-kind-row="${index}"] button`)?.focus(),
+    );
+  }
+
+  protected pickKind(g: ItemGroup, kind: RxKind | 'other', index?: number): void {
+    // La pregunta desaparece: el foco pasa a la dosis para seguir escribiendo
+    if (index !== undefined) setTimeout(() => document.getElementById(`rx-dose-${index}`)?.focus());
     const before = this.info(g);
     g.controls.kindPick.setValue(kind);
     if (kind === 'other') return;

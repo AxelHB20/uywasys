@@ -142,6 +142,24 @@ describe('PrescriptionFormComponent (receta profesional)', () => {
     expect(g['route'].value).toBe('');
   });
 
+  it('los botones no le quitan el foco a la casilla (antes había que presionar dos veces)', async () => {
+    const { fixture, el, cmp } = render();
+    cmp.addProduct(option('Otomax', 'Frasco 15 ml', 'UNIT'));
+    fixture.detectChanges();
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    button(el, 'Crema o pomada').dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    button(el, 'Crema o pomada').click();
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r));
+    // La pregunta se fue: el foco queda en la dosis, no se pierde
+    expect(document.activeElement?.id).toBe('rx-dose-0');
+    button(el, 'Cambiar tipo').click();
+    fixture.detectChanges();
+    await new Promise((r) => setTimeout(r));
+    expect(document.activeElement?.textContent?.trim()).toBe('Tableta');
+  });
+
   it('tableta elegida a mano también calcula cuánto entregar', () => {
     const { fixture, el, cmp } = render();
     cmp.addProduct(option('Rimadyl', 'Unidad', 'UNIT'));

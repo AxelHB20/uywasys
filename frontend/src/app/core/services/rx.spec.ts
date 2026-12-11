@@ -32,6 +32,11 @@ describe('rx: tipo de medicamento', () => {
     expect(kindFromName('Clorhexidina spray')).toBe('spray');
     expect(kindFromName('Collar antipulgas')).toBe('collar');
     expect(kindFromName('Terramicina ungüento oftálmico')).toBe('eye');
+    // Lo que trae adentro manda sobre el envase; el gel oral se toma
+    expect(kindFromName('Meloxicam Sobre x 10 tabletas')).toBe('tablet');
+    expect(kindFromName('Omeprazol Tubo x 14 cápsulas')).toBe('tablet');
+    expect(kindFromName('Malta gel oral')).toBe('liquid');
+    expect(kindFromName('Pasta oral antiparasitaria')).toBe('liquid');
   });
 
   it('si el nombre no lo dice, manda la vía; si la vía es de otra familia, también', () => {

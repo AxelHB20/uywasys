@@ -9,6 +9,8 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). C
 - **Formas nuevas:** sobre o polvo («Dar 1 sobre mezclado en la comida…»), spray («Aplicar 2 disparos en la zona afectada…»), collar («Colocar 1 collar en el cuello, por 8 meses…») y ungüento de ojos («1 cm de ungüento»). También se reconocen por la presentación (tubo, sobre, spray, collar). La vía **Inhalada** arma la frase («Administrar 2 puffs por vía inhalada…»).
 - **Mayúsculas:** lo escrito con la tecla de mayúsculas puesta se ve normal en la receta, «Para el dueño», el portal y la historia («CADA 12 HORAS» → «cada 12 horas»); el nombre largo en mayúsculas sale con inicial («DERMICARE6» → «Dermicare6»), y las siglas (B12, UI, NaCl) se respetan. Lo guardado no cambia.
 - Corrector ortográfico del navegador en Indicaciones.
+- **Arreglo:** con el cursor en Dosis, el primer clic en un botón no funcionaba (salía «Completa dosis…» y movía el botón); ahora funciona al primer clic. Al elegir el tipo el foco pasa a Dosis, y «Cambiar tipo» lo lleva a la pregunta (teclado y lector de pantalla). «Sobre x 10 tabletas» o «Tubo x 14 cápsulas» se reconocen como tabletas, y el gel o pasta oral como jarabe.
+- En tablet acostada las casillas Dosis, Vía, Frecuencia y Duración van en dos filas para que se lean completas.
 - Sin cambios en la base de datos.
 
 ### Receta profesional: la dosis en lenguaje del dueño (11 dic)
